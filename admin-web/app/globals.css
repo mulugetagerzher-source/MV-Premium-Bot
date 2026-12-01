@@ -7,9 +7,25 @@
 }
 
 body {
-  background-color: #020617;
+  background-color: #05060b;
   color: #f8fafc;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.wonde-bg-grid {
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(245, 158, 11, 0.08), transparent 38%),
+    radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.06), transparent 36%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+}
+
+.wonde-glass {
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.78), rgba(9, 13, 24, 0.88));
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px -20px rgba(0, 0, 0, 0.75);
 }
 
 @keyframes wondeEditPunch {

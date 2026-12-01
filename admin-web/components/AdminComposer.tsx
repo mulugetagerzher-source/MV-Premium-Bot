@@ -355,18 +355,18 @@ export default function AdminComposer({
   return (
     <div className="space-y-5">
       {/* Header Card */}
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-6 shadow-xl">
+      <div className="rounded-3xl wonde-glass p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div
-              className={`w-11 h-11 rounded-xl bg-gradient-to-br ${meta.accentClass} text-slate-950 flex items-center justify-center shrink-0 shadow-lg`}
+              className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${meta.accentClass} text-slate-950 flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/10`}
             >
               <ModeIcon className="w-6 h-6" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-bold text-white">{meta.title}</h2>
-                <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+                <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">{meta.title}</h2>
+                <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25">
                   {meta.amharicTitle}
                 </span>
               </div>
@@ -374,7 +374,7 @@ export default function AdminComposer({
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 self-start sm:self-auto shrink-0">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs font-semibold text-slate-200 self-start sm:self-auto shrink-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             {mode === 'post_channels'
               ? `${channelCount} VIP Channels`
@@ -388,7 +388,7 @@ export default function AdminComposer({
       {/* Main 2-column Layout (1 column on mobile, 2 on lg desktop) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Composer Form */}
-        <div className="lg:col-span-7 rounded-2xl bg-slate-900/70 border border-slate-800 p-4 sm:p-6 space-y-5 shadow-xl">
+        <div className="lg:col-span-7 rounded-3xl wonde-glass p-4 sm:p-6 space-y-5">
           {/* Target User Selector (only for message_user) */}
           {mode === 'message_user' && (
             <div className="space-y-3 p-3.5 sm:p-4 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -802,17 +802,17 @@ export default function AdminComposer({
         </div>
 
         {/* Right: Live Telegram Preview */}
-        <div className="lg:col-span-5 rounded-2xl bg-slate-900/70 border border-slate-800 p-4 sm:p-5 space-y-3 shadow-xl lg:sticky lg:top-20">
+        <div className="lg:col-span-5 rounded-3xl wonde-glass p-4 sm:p-5 space-y-3 lg:sticky lg:top-24">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Live Telegram Preview
             </span>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-amber-300 font-mono">
               {mediaType.toUpperCase()}
             </span>
           </div>
 
-          <div className="rounded-2xl bg-[#0e1621] border border-slate-800 p-4 space-y-3">
+          <div className="rounded-2xl bg-[#0b121b] border border-white/10 p-4 space-y-3 shadow-inner">
             <div className="flex items-center gap-2.5 pb-2 border-b border-slate-800/80">
               <img
                 src="/logo.jpg"

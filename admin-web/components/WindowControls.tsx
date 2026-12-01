@@ -17,7 +17,7 @@ export default function WindowControls({
 }: WindowControlsProps) {
   return (
     <div
-      className="inline-flex items-center rounded-lg border border-slate-800/90 bg-slate-900/90 overflow-hidden shrink-0"
+      className="inline-flex items-center rounded-xl border border-white/10 bg-white/[0.04] backdrop-blur-md overflow-hidden shrink-0 shadow-inner"
       aria-label="Window controls"
     >
       {/* Minimize (—) */}
@@ -26,7 +26,7 @@ export default function WindowControls({
         onClick={onMinimize}
         title="Minimize"
         aria-label="Minimize window"
-        className="w-10 h-9 flex items-center justify-center text-slate-300 hover:bg-slate-800 hover:text-white active:bg-slate-700 transition-colors"
+        className="w-9 sm:w-10 h-9 flex items-center justify-center text-slate-300 hover:bg-white/10 hover:text-white active:bg-white/15 transition-colors"
       >
         <svg
           width="14"
@@ -47,7 +47,7 @@ export default function WindowControls({
         onClick={onToggleMaximize}
         title={isMaximized ? 'Restore size' : 'Maximize'}
         aria-label={isMaximized ? 'Restore window size' : 'Maximize window'}
-        className="w-10 h-9 flex items-center justify-center text-slate-300 hover:bg-slate-800 hover:text-white active:bg-slate-700 transition-colors border-x border-slate-800/80"
+        className="w-9 sm:w-10 h-9 flex items-center justify-center text-slate-300 hover:bg-white/10 hover:text-white active:bg-white/15 transition-colors border-x border-white/10"
       >
         {isMaximized ? (
           <svg
@@ -81,7 +81,7 @@ export default function WindowControls({
         onClick={onClose}
         title="Close"
         aria-label="Close window"
-        className="w-10 h-9 flex items-center justify-center text-slate-300 hover:bg-rose-600 hover:text-white active:bg-rose-700 transition-colors"
+        className="w-9 sm:w-10 h-9 flex items-center justify-center text-slate-300 hover:bg-rose-600 hover:text-white active:bg-rose-700 transition-colors"
       >
         <svg
           width="13"
