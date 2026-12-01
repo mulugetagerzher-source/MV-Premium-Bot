@@ -25,7 +25,7 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
   const [progressPct, setProgressPct] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // 1. Cinema/Game 3D Starfield + Golden Ember Particle Canvas
+  // 1. Cinematic 3D Particle & Projector Dust Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -49,21 +49,21 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
     resize();
     window.addEventListener('resize', resize);
 
-    const starCount = width < 640 ? 75 : 140;
+    const starCount = width < 640 ? 65 : 120;
     const stars = Array.from({ length: starCount }, () => ({
       x: (Math.random() - 0.5) * width * 1.4,
       y: (Math.random() - 0.5) * height * 1.4,
       z: Math.random() * 900 + 80,
-      gold: Math.random() > 0.35,
+      gold: Math.random() > 0.3,
     }));
 
-    const emberCount = width < 640 ? 28 : 55;
+    const emberCount = width < 640 ? 30 : 60;
     const embers = Array.from({ length: emberCount }, () => ({
       x: Math.random() * width,
       y: height + Math.random() * 200,
-      vx: (Math.random() - 0.5) * 0.8,
-      vy: -(Math.random() * 1.6 + 0.7),
-      size: Math.random() * 2.6 + 1,
+      vx: (Math.random() - 0.5) * 0.9,
+      vy: -(Math.random() * 1.5 + 0.6),
+      size: Math.random() * 2.5 + 0.8,
       alpha: Math.random() * 0.65 + 0.25,
     }));
 
@@ -75,7 +75,7 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
       // 3D Starfield Warp Streaks
       for (const s of stars) {
         const prevZ = s.z;
-        s.z -= 11;
+        s.z -= 10;
         if (s.z <= 1) {
           s.x = (Math.random() - 0.5) * width * 1.4;
           s.y = (Math.random() - 0.5) * height * 1.4;
@@ -92,16 +92,16 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
 
         const depthAlpha = Math.max(0.1, 1 - s.z / 950);
         ctx.strokeStyle = s.gold
-          ? `rgba(251, 191, 36, ${depthAlpha * 0.85})`
-          : `rgba(226, 232, 240, ${depthAlpha * 0.55})`;
-        ctx.lineWidth = Math.max(0.8, (1 - s.z / 950) * 2.4);
+          ? `rgba(251, 191, 36, ${depthAlpha * 0.75})`
+          : `rgba(226, 232, 240, ${depthAlpha * 0.45})`;
+        ctx.lineWidth = Math.max(0.8, (1 - s.z / 950) * 2.2);
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(sx, sy);
         ctx.stroke();
       }
 
-      // Rising Golden Cinema Embers
+      // Floating Golden Cinema Dust / Embers
       for (const e of embers) {
         e.x += e.vx;
         e.y += e.vy;
@@ -109,7 +109,7 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
           e.y = height + 20;
           e.x = Math.random() * width;
         }
-        ctx.fillStyle = `rgba(245, 158, 11, ${e.alpha})`;
+        ctx.fillStyle = `rgba(251, 191, 36, ${e.alpha})`;
         ctx.beginPath();
         ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
         ctx.fill();
@@ -162,7 +162,7 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
   const handleSkip = () => {
     if (exiting) return;
     setExiting(true);
-    setTimeout(onComplete, 350);
+    setTimeout(onComplete, 320);
   };
 
   return (
@@ -174,23 +174,39 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
         exiting ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
+      {/* Cinematic Screening Room Video-Motion Backdrop (Ken Burns Dolly Zoom) */}
+      <img
+        src="/cinema-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full object-cover animate-wonde-cinema-pan pointer-events-none"
+      />
+
+      {/* Cinematic Vignette & Projector Beam Overlay */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle at center, rgba(2,6,23,0.28) 0%, rgba(2,6,23,0.72) 65%, rgba(2,6,23,0.95) 100%)',
+        }}
+      />
+      <div
+        className="absolute -top-24 -left-20 w-[75%] h-[130%] bg-gradient-to-br from-amber-300/20 via-amber-500/5 to-transparent blur-2xl rotate-12 animate-wonde-projector pointer-events-none"
+      />
+
       {/* Live 3D Starfield + Golden Ember Canvas */}
       <canvas
         ref={canvasRef}
         className="absolute inset-0 pointer-events-none"
       />
 
-      {/* Opening Theater Velvet Curtains (Left & Right) */}
-      <div className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#1a0509] via-[#2b0910] to-[#120408] border-r-2 border-amber-500/40 z-30 animate-wonde-curtain-left pointer-events-none" />
-      <div className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[#1a0509] via-[#2b0910] to-[#120408] border-l-2 border-amber-500/40 z-30 animate-wonde-curtain-right pointer-events-none" />
-
       {/* Top Cinema Film Strip */}
-      <div className="absolute top-0 inset-x-0 h-9 sm:h-11 bg-slate-900/95 border-b border-amber-500/30 overflow-hidden flex items-center z-20 pointer-events-none">
+      <div className="absolute top-0 inset-x-0 h-9 sm:h-11 bg-slate-950/90 border-b border-amber-500/30 overflow-hidden flex items-center z-20 pointer-events-none">
         <div className="flex items-center gap-4 whitespace-nowrap min-w-max animate-wonde-filmstrip px-2">
           {FILM_FRAMES.map((i) => (
             <div key={`top-${i}`} className="flex items-center gap-4">
-              <span className="w-4 h-3 sm:w-5 sm:h-3.5 rounded-[3px] bg-slate-950 border border-amber-500/40 inline-block" />
-              <span className="text-[10px] font-mono tracking-widest text-amber-400/50 uppercase">
+              <span className="w-4 h-3 sm:w-5 sm:h-3.5 rounded-[3px] bg-slate-900 border border-amber-500/40 inline-block" />
+              <span className="text-[10px] font-mono tracking-widest text-amber-400/60 uppercase">
                 {i % 2 === 0 ? 'WONDE' : 'CINEMA'}
               </span>
             </div>
@@ -199,25 +215,18 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
       </div>
 
       {/* Bottom Cinema Film Strip */}
-      <div className="absolute bottom-0 inset-x-0 h-9 sm:h-11 bg-slate-900/95 border-t border-amber-500/30 overflow-hidden flex items-center z-20 pointer-events-none">
+      <div className="absolute bottom-0 inset-x-0 h-9 sm:h-11 bg-slate-950/90 border-t border-amber-500/30 overflow-hidden flex items-center z-20 pointer-events-none">
         <div className="flex items-center gap-4 whitespace-nowrap min-w-max animate-wonde-filmstrip-reverse px-2">
           {FILM_FRAMES.map((i) => (
             <div key={`bot-${i}`} className="flex items-center gap-4">
-              <span className="w-4 h-3 sm:w-5 sm:h-3.5 rounded-[3px] bg-slate-950 border border-amber-500/40 inline-block" />
-              <span className="text-[10px] font-mono tracking-widest text-amber-400/50 uppercase">
+              <span className="w-4 h-3 sm:w-5 sm:h-3.5 rounded-[3px] bg-slate-900 border border-amber-500/40 inline-block" />
+              <span className="text-[10px] font-mono tracking-widest text-amber-400/60 uppercase">
                 {i % 2 === 0 ? 'VIP' : 'MOVIES'}
               </span>
             </div>
           ))}
         </div>
       </div>
-
-      {/* Dual Golden Cinema Spotlight Beams */}
-      <div className="absolute -top-24 left-1/4 w-48 sm:w-80 h-[125%] bg-gradient-to-b from-amber-400/20 via-amber-500/5 to-transparent blur-2xl origin-top animate-wonde-spotlight pointer-events-none" />
-      <div
-        className="absolute -top-24 right-1/4 w-48 sm:w-80 h-[125%] bg-gradient-to-b from-yellow-300/15 via-amber-500/5 to-transparent blur-2xl origin-top animate-wonde-spotlight pointer-events-none"
-        style={{ animationDelay: '1.2s' }}
-      />
 
       {/* Ambient Radial Gold Glow */}
       <div className="absolute w-72 h-72 sm:w-[30rem] sm:h-[30rem] rounded-full bg-amber-500/15 blur-3xl animate-wonde-glow pointer-events-none" />
@@ -265,17 +274,17 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
           ev.stopPropagation();
           handleSkip();
         }}
-        className="absolute top-14 right-4 sm:right-6 z-20 px-3 py-1 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 tracking-wider transition"
+        className="absolute top-14 right-4 sm:right-6 z-20 px-3 py-1 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-bold text-amber-300 tracking-wider transition"
       >
         SKIP &gt;&gt;
       </button>
 
-      {/* Center Emblem & Game/Cinema Sequence */}
+      {/* Center Emblem & Movie/Game Sequence */}
       <div className="relative flex flex-col items-center text-center space-y-5 z-20">
         {/* Cinema Countdown / Premiere Badge */}
         <div
           className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-slate-900/90 border border-amber-500/40 text-[11px] sm:text-xs font-mono font-bold tracking-widest text-amber-300 shadow-lg animate-wonde-enter"
-          style={{ animationDelay: '150ms' }}
+          style={{ animationDelay: '100ms' }}
         >
           <span className="inline-flex items-center justify-center px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black">
             {countdown === 'ACTION' ? '🎬 VIP' : `0${countdown}`}
@@ -292,11 +301,11 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
           {/* Golden Impact Shockwave Ring */}
           <div
             className="absolute inset-0 rounded-full border-amber-400/80 animate-wonde-shockwave pointer-events-none"
-            style={{ animationDelay: '0.75s' }}
+            style={{ animationDelay: '0.55s' }}
           />
           <div
             className="absolute inset-0 rounded-full border-yellow-300/60 animate-wonde-shockwave pointer-events-none"
-            style={{ animationDelay: '1.1s' }}
+            style={{ animationDelay: '0.95s' }}
           />
 
           {/* Outer Dashed Cinema Reel Ring */}
@@ -326,7 +335,7 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
           {/* Play Accent Badge */}
           <div
             className="absolute -bottom-1 right-2 w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center shadow-xl border-2 border-slate-950 animate-wonde-enter"
-            style={{ animationDelay: '750ms' }}
+            style={{ animationDelay: '650ms' }}
           >
             <Play className="w-4 h-4 fill-current ml-0.5" />
           </div>
@@ -335,12 +344,12 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
         {/* Shimmering Title & Subtitle */}
         <div
           className="space-y-1.5 animate-wonde-enter"
-          style={{ animationDelay: '450ms' }}
+          style={{ animationDelay: '400ms' }}
         >
           <h1 className="text-3xl sm:text-4xl font-black tracking-wider bg-gradient-to-r from-amber-400 via-yellow-100 to-amber-500 bg-clip-text text-transparent animate-wonde-shimmer">
             WONDE VIP ADMIN
           </h1>
-          <p className="text-xs sm:text-sm text-slate-300 tracking-wide">
+          <p className="text-xs sm:text-sm text-slate-200 tracking-wide drop-shadow">
             🎬 የፊልምና የመዝናኛ ቻናሎች መቆጣጠሪያ • Cinema Control Center
           </p>
         </div>
@@ -348,15 +357,15 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
         {/* Entertainment HUD Tags */}
         <div
           className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-200 animate-wonde-enter"
-          style={{ animationDelay: '750ms' }}
+          style={{ animationDelay: '680ms' }}
         >
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-500/25 inline-flex items-center gap-1">
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-500/30 inline-flex items-center gap-1">
             <Film className="w-3 h-3 text-amber-400" /> Movies
           </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-sky-500/25 inline-flex items-center gap-1">
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-sky-500/30 inline-flex items-center gap-1">
             <Tv className="w-3 h-3 text-sky-400" /> Series
           </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-rose-500/25 inline-flex items-center gap-1">
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-rose-500/30 inline-flex items-center gap-1">
             <Music className="w-3 h-3 text-rose-400" /> Entertainment
           </span>
         </div>
@@ -364,13 +373,13 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
         {/* Game-Style Loading Bar + Percentage */}
         <div
           className="w-56 sm:w-72 space-y-1.5 animate-wonde-enter"
-          style={{ animationDelay: '550ms' }}
+          style={{ animationDelay: '500ms' }}
         >
-          <div className="flex items-center justify-between text-[10px] font-mono text-amber-300/80">
+          <div className="flex items-center justify-between text-[10px] font-mono text-amber-300/90">
             <span>LOADING VIP SYSTEM</span>
             <span>{progressPct}%</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden p-[1px]">
+          <div className="w-full h-2 rounded-full bg-slate-900/90 border border-slate-800 overflow-hidden p-[1px]">
             <div className="w-full h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-300 to-orange-500 animate-wonde-progress" />
           </div>
         </div>
