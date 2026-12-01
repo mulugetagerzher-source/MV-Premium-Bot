@@ -2,7 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   Bot,
   CreditCard,
@@ -17,6 +17,7 @@ import {
 import { supabase } from '../lib/supabase';
 import WindowControls from '../components/WindowControls';
 import AdminComposer, { ComposerMode } from '../components/AdminComposer';
+import IntroSplash from '../components/IntroSplash';
 
 interface User {
   user_id: number;
@@ -53,10 +54,15 @@ export default function AdminDashboardPage() {
   const [actionLoadingId, setActionLoadingId] = useState<string | number | null>(null);
   const [prefilledUserId, setPrefilledUserId] = useState<string>('');
 
-  // Window controls state (matches — ❐ × in top-right)
+  // Window controls & entrance animation state (matches — ❐ × in top-right)
   const [windowState, setWindowState] = useState<WindowState>('open');
   const [isMaximized, setIsMaximized] = useState<boolean>(true);
   const [statusNotice, setStatusNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showIntro, setShowIntro] = useState<boolean>(true);
+
+  const handleIntroComplete = useCallback(() => {
+    setShowIntro(false);
+  }, []);
 
   const fetchData = async () => {
     setLoading(true);
@@ -396,8 +402,10 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 overflow-x-hidden pb-24 md:pb-10 font-sans">
+      {showIntro && <IntroSplash onComplete={handleIntroComplete} />}
+
       {/* Top Bar with Window Controls (— ❐ ×) */}
-      <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90">
+      <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90 animate-wonde-enter">
         <div
           className={`mx-auto px-3 sm:px-6 lg:px-8 py-3 flex flex-col gap-3 ${
             isMaximized ? 'max-w-full' : 'max-w-6xl'
@@ -511,7 +519,10 @@ export default function AdminDashboardPage() {
 
         {/* Stats Grid (2x2 on mobile, 4x1 on lg desktop) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg">
+          <div
+            className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg animate-wonde-enter"
+            style={{ animationDelay: '70ms' }}
+          >
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">
               Total Revenue
             </span>
@@ -524,7 +535,10 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg">
+          <div
+            className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg animate-wonde-enter"
+            style={{ animationDelay: '140ms' }}
+          >
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">
               Active VIPs
             </span>
@@ -537,7 +551,10 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg">
+          <div
+            className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg animate-wonde-enter"
+            style={{ animationDelay: '210ms' }}
+          >
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">
               Expiring 24h
             </span>
@@ -550,7 +567,10 @@ export default function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg">
+          <div
+            className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg animate-wonde-enter"
+            style={{ animationDelay: '280ms' }}
+          >
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">
               Total Registered
             </span>
@@ -564,7 +584,10 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Navigation Tabs + Search Bar */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div
+          className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 animate-wonde-enter"
+          style={{ animationDelay: '340ms' }}
+        >
           {/* Desktop & Tablet Tab Bar */}
           <div className="hidden md:flex flex-wrap items-center gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
             {navItems.map((tab) => {
@@ -639,17 +662,18 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Active Section Body */}
-        {activeTab === 'post_bot' ||
-        activeTab === 'post_channels' ||
-        activeTab === 'message_all' ||
-        activeTab === 'message_user' ? (
-          <AdminComposer
-            mode={activeTab}
-            users={users}
-            channelCount={channelCount}
-            prefilledUserId={prefilledUserId}
-          />
-        ) : (
+        <div key={activeTab} className="animate-wonde-enter">
+          {activeTab === 'post_bot' ||
+          activeTab === 'post_channels' ||
+          activeTab === 'message_all' ||
+          activeTab === 'message_user' ? (
+            <AdminComposer
+              mode={activeTab}
+              users={users}
+              channelCount={channelCount}
+              prefilledUserId={prefilledUserId}
+            />
+          ) : (
           <div className="rounded-2xl bg-slate-900/60 border border-slate-800 overflow-hidden shadow-2xl">
             {loading ? (
               <div className="p-12 text-center text-slate-500 text-sm animate-pulse">
@@ -1147,6 +1171,7 @@ export default function AdminDashboardPage() {
             )}
           </div>
         )}
+        </div>
       </main>
 
       {/* Fixed Mobile Bottom Navigation Bar */}

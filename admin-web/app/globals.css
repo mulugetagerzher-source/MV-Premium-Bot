@@ -11,3 +11,92 @@ body {
   color: #f8fafc;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
+
+@keyframes wondeLogoPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-6deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes wondeRingSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wondeFadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wondeProgressFill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes wondeGlowPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.08);
+  }
+}
+
+.animate-wonde-logo {
+  animation: wondeLogoPop 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-wonde-ring {
+  animation: wondeRingSpin 4s linear infinite;
+}
+
+.animate-wonde-glow {
+  animation: wondeGlowPulse 2.2s ease-in-out infinite;
+}
+
+.animate-wonde-progress {
+  transform-origin: left center;
+  animation: wondeProgressFill 1.45s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-wonde-enter {
+  opacity: 0;
+  animation: wondeFadeSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-wonde-logo,
+  .animate-wonde-ring,
+  .animate-wonde-glow,
+  .animate-wonde-progress,
+  .animate-wonde-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
