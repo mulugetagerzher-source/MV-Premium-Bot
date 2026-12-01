@@ -1,0 +1,17 @@
+{
+  "name": "Wonde VIP Admin",
+  "short_name": "Wonde VIP",
+  "description": "Wonde VIP Telegram Bot & Channel Management Dashboard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#f59e0b",
+  "icons": [
+    {
+      "src": "/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

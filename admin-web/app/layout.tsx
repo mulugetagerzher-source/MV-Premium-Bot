@@ -3,8 +3,14 @@ import Script from 'next/script';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'VIP Bot Admin Panel',
+  title: 'Wonde VIP Admin Panel',
   description: 'Telegram VIP Subscription & Payment Management Dashboard',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/logo.jpg',
+    shortcut: '/logo.jpg',
+    apple: '/logo.jpg',
+  },
 };
 
 export default function RootLayout({

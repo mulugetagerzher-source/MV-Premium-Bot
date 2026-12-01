@@ -814,9 +814,11 @@ export default function AdminComposer({
 
           <div className="rounded-2xl bg-[#0e1621] border border-slate-800 p-4 space-y-3">
             <div className="flex items-center gap-2.5 pb-2 border-b border-slate-800/80">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-black text-xs flex items-center justify-center">
-                W
-              </div>
+              <img
+                src="/logo.jpg"
+                alt="Wonde VIP"
+                className="w-8 h-8 rounded-full object-cover border border-amber-500/50 shrink-0"
+              />
               <div>
                 <div className="text-xs font-bold text-white">Wonde VIP Bot</div>
                 <div className="text-[10px] text-sky-400">

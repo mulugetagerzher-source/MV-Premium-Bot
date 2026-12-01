@@ -329,6 +329,11 @@ export default function AdminDashboardPage() {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
         <div className="max-w-sm w-full rounded-2xl bg-slate-900 border border-slate-800 p-6 text-center space-y-4 shadow-2xl">
+          <img
+            src="/logo.jpg"
+            alt="Wonde VIP Logo"
+            className="w-20 h-20 rounded-full object-cover mx-auto border-2 border-amber-500/60 shadow-lg"
+          />
           <div className="text-xl font-black bg-gradient-to-r from-amber-400 to-amber-500 bg-clip-text text-transparent">
             WONDE VIP ADMIN
           </div>
@@ -353,7 +358,12 @@ export default function AdminDashboardPage() {
       <div className="min-h-screen bg-slate-950 text-slate-100 p-4 flex items-start justify-center">
         <div className="w-full max-w-2xl rounded-2xl bg-slate-900/95 border border-slate-800 px-4 py-3 flex items-center justify-between gap-3 shadow-2xl">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <img
+              src="/logo.jpg"
+              alt="Wonde VIP"
+              className="w-7 h-7 rounded-full object-cover border border-amber-500/60 shrink-0"
+            />
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <span className="font-black text-sm bg-gradient-to-r from-amber-400 to-amber-500 bg-clip-text text-transparent truncate">
               WONDE VIP ADMIN
             </span>
@@ -396,6 +406,11 @@ export default function AdminDashboardPage() {
           <div className="flex items-center justify-between gap-2">
             {/* Brand & Badges */}
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <img
+                src="/logo.jpg"
+                alt="Wonde VIP Logo"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-amber-500/70 shadow-md shrink-0"
+              />
               <span className="text-lg sm:text-2xl font-black bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 bg-clip-text text-transparent truncate">
                 WONDE VIP ADMIN
               </span>
