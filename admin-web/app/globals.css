@@ -15,11 +15,11 @@ body {
 @keyframes wondeLogoPop {
   0% {
     opacity: 0;
-    transform: scale(0.55) rotate(-6deg);
+    transform: scale(0.5) rotate(-8deg);
   }
   65% {
     opacity: 1;
-    transform: scale(1.06) rotate(1deg);
+    transform: scale(1.07) rotate(1.5deg);
   }
   100% {
     opacity: 1;
@@ -36,10 +36,19 @@ body {
   }
 }
 
+@keyframes wondeRingReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
 @keyframes wondeFadeSlideUp {
   0% {
     opacity: 0;
-    transform: translateY(16px) scale(0.98);
+    transform: translateY(18px) scale(0.98);
   }
   100% {
     opacity: 1;
@@ -58,43 +67,108 @@ body {
 
 @keyframes wondeGlowPulse {
   0%, 100% {
-    opacity: 0.45;
+    opacity: 0.4;
     transform: scale(0.95);
   }
   50% {
-    opacity: 0.85;
-    transform: scale(1.08);
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes wondeFilmScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes wondeFilmScrollReverse {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes wondeFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-14px) rotate(6deg);
+    opacity: 0.6;
+  }
+}
+
+@keyframes wondeSpotlight {
+  0%, 100% {
+    opacity: 0.25;
+    transform: rotate(-16deg) scaleY(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: rotate(-8deg) scaleY(1.06);
   }
 }
 
 .animate-wonde-logo {
-  animation: wondeLogoPop 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: wondeLogoPop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-wonde-ring {
-  animation: wondeRingSpin 4s linear infinite;
+  animation: wondeRingSpin 5.5s linear infinite;
+}
+
+.animate-wonde-ring-reverse {
+  animation: wondeRingReverse 8s linear infinite;
 }
 
 .animate-wonde-glow {
-  animation: wondeGlowPulse 2.2s ease-in-out infinite;
+  animation: wondeGlowPulse 2.6s ease-in-out infinite;
 }
 
 .animate-wonde-progress {
   transform-origin: left center;
-  animation: wondeProgressFill 1.45s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: wondeProgressFill 3.3s cubic-bezier(0.35, 0, 0.2, 1) forwards;
 }
 
 .animate-wonde-enter {
   opacity: 0;
-  animation: wondeFadeSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: wondeFadeSlideUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-wonde-filmstrip {
+  animation: wondeFilmScroll 12s linear infinite;
+}
+
+.animate-wonde-filmstrip-reverse {
+  animation: wondeFilmScrollReverse 12s linear infinite;
+}
+
+.animate-wonde-float {
+  animation: wondeFloat 3.4s ease-in-out infinite;
+}
+
+.animate-wonde-spotlight {
+  animation: wondeSpotlight 3.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-wonde-logo,
   .animate-wonde-ring,
+  .animate-wonde-ring-reverse,
   .animate-wonde-glow,
   .animate-wonde-progress,
-  .animate-wonde-enter {
+  .animate-wonde-enter,
+  .animate-wonde-filmstrip,
+  .animate-wonde-filmstrip-reverse,
+  .animate-wonde-float,
+  .animate-wonde-spotlight {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
