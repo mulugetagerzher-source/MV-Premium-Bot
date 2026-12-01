@@ -174,6 +174,28 @@ body {
   }
 }
 
+@keyframes wondeGlowPulse {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes wondeFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-15px) rotate(7deg);
+    opacity: 0.65;
+  }
+}
+
 @keyframes wondeFilmScroll {
   0% {
     transform: translateX(0);
@@ -226,7 +248,15 @@ body {
 
 .animate-wonde-progress {
   transform-origin: left center;
-  animation: wondeProgressFill 5.1s cubic-bezier(0.35, 0, 0.2, 1) forwards;
+  animation: wondeProgressFill 2.6s cubic-bezier(0.35, 0, 0.2, 1) forwards;
+}
+
+.animate-wonde-glow {
+  animation: wondeGlowPulse 2.4s ease-in-out infinite;
+}
+
+.animate-wonde-float {
+  animation: wondeFloat 3.4s ease-in-out infinite;
 }
 
 .animate-wonde-enter {
@@ -265,7 +295,9 @@ body {
   .animate-wonde-shimmer,
   .animate-wonde-lens-sweep,
   .animate-wonde-filmstrip,
-  .animate-wonde-filmstrip-reverse {
+  .animate-wonde-filmstrip-reverse,
+  .animate-wonde-glow,
+  .animate-wonde-float {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
