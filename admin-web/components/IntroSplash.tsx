@@ -1,31 +1,65 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Clapperboard,
-  Film,
-  Music,
-  Play,
-  Sparkles,
-  Star,
-  Ticket,
-  Tv,
-  Video,
-} from 'lucide-react';
+import { Film, Music, Play, Tv } from 'lucide-react';
 
 interface IntroSplashProps {
   onComplete: () => void;
 }
 
+interface TrailerScene {
+  src: string;
+  headline: string;
+  subline: string;
+  accent: string;
+  flashClass: string;
+  motionClass: string;
+}
+
+const TRAILER_SCENES: TrailerScene[] = [
+  {
+    src: '/promo-1.jpg',
+    headline: 'EPIC FANTASY',
+    subline: 'SCI-FI • ACTION • ADVENTURE',
+    accent: 'from-cyan-300 via-sky-200 to-blue-400',
+    flashClass: 'bg-cyan-200/80',
+    motionClass: 'animate-wonde-punch',
+  },
+  {
+    src: '/promo-2.jpg',
+    headline: 'PURE ACTION',
+    subline: 'BLOCKBUSTER PREMIERES',
+    accent: 'from-orange-300 via-amber-200 to-rose-400',
+    flashClass: 'bg-amber-200/85',
+    motionClass: 'animate-wonde-whip',
+  },
+  {
+    src: '/promo-3.jpg',
+    headline: '49+ VIP CHANNELS',
+    subline: 'MOVIES • SERIES • THRILLERS',
+    accent: 'from-fuchsia-300 via-cyan-200 to-sky-400',
+    flashClass: 'bg-white/85',
+    motionClass: 'animate-wonde-punch',
+  },
+  {
+    src: '/promo-4.jpg',
+    headline: 'WONDE VIP',
+    subline: 'ENTERTAINMENT UNIVERSE',
+    accent: 'from-amber-300 via-yellow-100 to-amber-500',
+    flashClass: 'bg-amber-100/90',
+    motionClass: 'animate-wonde-whip',
+  },
+];
+
 const FILM_FRAMES = Array.from({ length: 28 }, (_, i) => i);
 
 export default function IntroSplash({ onComplete }: IntroSplashProps) {
+  const [sceneIndex, setSceneIndex] = useState(0);
   const [exiting, setExiting] = useState(false);
-  const [countdown, setCountdown] = useState<'3' | '2' | '1' | 'ACTION'>('3');
   const [progressPct, setProgressPct] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // 1. Cinematic 3D Particle & Projector Dust Canvas
+  // 1. High-energy Sparks & Speed-Lines Particle Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -49,72 +83,33 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
     resize();
     window.addEventListener('resize', resize);
 
-    const starCount = width < 640 ? 65 : 120;
-    const stars = Array.from({ length: starCount }, () => ({
-      x: (Math.random() - 0.5) * width * 1.4,
-      y: (Math.random() - 0.5) * height * 1.4,
-      z: Math.random() * 900 + 80,
-      gold: Math.random() > 0.3,
-    }));
-
-    const emberCount = width < 640 ? 30 : 60;
-    const embers = Array.from({ length: emberCount }, () => ({
+    const sparkCount = width < 640 ? 35 : 70;
+    const sparks = Array.from({ length: sparkCount }, () => ({
       x: Math.random() * width,
-      y: height + Math.random() * 200,
-      vx: (Math.random() - 0.5) * 0.9,
-      vy: -(Math.random() * 1.5 + 0.6),
-      size: Math.random() * 2.5 + 0.8,
-      alpha: Math.random() * 0.65 + 0.25,
+      y: height + Math.random() * 180,
+      vx: (Math.random() - 0.5) * 2.2,
+      vy: -(Math.random() * 2.6 + 1.2),
+      size: Math.random() * 2.6 + 0.9,
+      alpha: Math.random() * 0.75 + 0.25,
+      cyan: Math.random() > 0.65,
     }));
 
     const render = () => {
       ctx.clearRect(0, 0, width, height);
-      const cx = width / 2;
-      const cy = height / 2;
-
-      // 3D Starfield Warp Streaks
-      for (const s of stars) {
-        const prevZ = s.z;
-        s.z -= 10;
-        if (s.z <= 1) {
-          s.x = (Math.random() - 0.5) * width * 1.4;
-          s.y = (Math.random() - 0.5) * height * 1.4;
-          s.z = 900;
-          continue;
+      for (const s of sparks) {
+        s.x += s.vx;
+        s.y += s.vy;
+        if (s.y < -20) {
+          s.y = height + 20;
+          s.x = Math.random() * width;
         }
-
-        const sx = cx + (s.x / s.z) * 320;
-        const sy = cy + (s.y / s.z) * 320;
-        const px = cx + (s.x / prevZ) * 320;
-        const py = cy + (s.y / prevZ) * 320;
-
-        if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
-
-        const depthAlpha = Math.max(0.1, 1 - s.z / 950);
-        ctx.strokeStyle = s.gold
-          ? `rgba(251, 191, 36, ${depthAlpha * 0.75})`
-          : `rgba(226, 232, 240, ${depthAlpha * 0.45})`;
-        ctx.lineWidth = Math.max(0.8, (1 - s.z / 950) * 2.2);
+        ctx.fillStyle = s.cyan
+          ? `rgba(56, 189, 248, ${s.alpha})`
+          : `rgba(251, 191, 36, ${s.alpha})`;
         ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(sx, sy);
-        ctx.stroke();
-      }
-
-      // Floating Golden Cinema Dust / Embers
-      for (const e of embers) {
-        e.x += e.vx;
-        e.y += e.vy;
-        if (e.y < -20) {
-          e.y = height + 20;
-          e.x = Math.random() * width;
-        }
-        ctx.fillStyle = `rgba(251, 191, 36, ${e.alpha})`;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
         ctx.fill();
       }
-
       animId = requestAnimationFrame(render);
     };
 
@@ -126,14 +121,14 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
     };
   }, []);
 
-  // 2. Cinema Countdown + Progress + Exit Timers (~5.1 seconds total)
+  // 2. Fast-Cut Movie Trailer Timeline (~5.8s total)
   useEffect(() => {
-    const t2 = setTimeout(() => setCountdown('2'), 550);
-    const t1 = setTimeout(() => setCountdown('1'), 1100);
-    const tAction = setTimeout(() => setCountdown('ACTION'), 1650);
+    const cut1 = setTimeout(() => setSceneIndex(1), 1200);
+    const cut2 = setTimeout(() => setSceneIndex(2), 2400);
+    const cut3 = setTimeout(() => setSceneIndex(3), 3600);
 
     const startTime = Date.now();
-    const duration = 4400;
+    const duration = 5100;
     const pctInterval = setInterval(() => {
       const elapsed = Date.now() - startTime;
       const pct = Math.min(100, Math.round((elapsed / duration) * 100));
@@ -143,16 +138,16 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
 
     const fadeTimer = setTimeout(() => {
       setExiting(true);
-    }, 4500);
+    }, 5200);
 
     const doneTimer = setTimeout(() => {
       onComplete();
-    }, 5200);
+    }, 5850);
 
     return () => {
-      clearTimeout(t2);
-      clearTimeout(t1);
-      clearTimeout(tAction);
+      clearTimeout(cut1);
+      clearTimeout(cut2);
+      clearTimeout(cut3);
       clearInterval(pctInterval);
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
@@ -162,225 +157,188 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
   const handleSkip = () => {
     if (exiting) return;
     setExiting(true);
-    setTimeout(onComplete, 320);
+    setTimeout(onComplete, 300);
   };
+
+  const activeScene = TRAILER_SCENES[sceneIndex];
+  const isFinale = sceneIndex === 3;
 
   return (
     <div
       onClick={handleSkip}
       role="status"
-      aria-label="Loading Wonde VIP Cinema & Entertainment Admin"
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 overflow-hidden px-6 cursor-pointer select-none transition-all duration-700 ${
+      aria-label="Loading Wonde VIP Movie Promo Intro"
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-black overflow-hidden px-5 cursor-pointer select-none transition-all duration-700 ${
         exiting ? 'opacity-0 scale-110 pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
-      {/* Cinematic Screening Room Video-Motion Backdrop (Ken Burns Dolly Zoom) */}
-      <img
-        src="/cinema-bg.jpg"
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover animate-wonde-cinema-pan pointer-events-none"
-      />
+      {/* Pre-mounted Trailer Scenes for Instant Zero-Lag Fast Cuts */}
+      {TRAILER_SCENES.map((scene, idx) => {
+        const isCurrent = idx === sceneIndex;
+        return (
+          <img
+            key={scene.src}
+            src={scene.src}
+            alt=""
+            aria-hidden="true"
+            className={`absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-150 ${
+              isCurrent ? `opacity-100 ${scene.motionClass}` : 'opacity-0'
+            }`}
+          />
+        );
+      })}
 
-      {/* Cinematic Vignette & Projector Beam Overlay */}
+      {/* Dark Cinema Contrast Gradient */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at center, rgba(2,6,23,0.28) 0%, rgba(2,6,23,0.72) 65%, rgba(2,6,23,0.95) 100%)',
+            'radial-gradient(circle at center, rgba(2,6,23,0.18) 0%, rgba(2,6,23,0.58) 60%, rgba(2,6,23,0.92) 100%)',
         }}
       />
+
+      {/* Flash-Cut Transition Frame on Each Scene Change */}
       <div
-        className="absolute -top-24 -left-20 w-[75%] h-[130%] bg-gradient-to-br from-amber-300/20 via-amber-500/5 to-transparent blur-2xl rotate-12 animate-wonde-projector pointer-events-none"
+        key={`flash-${sceneIndex}`}
+        className={`absolute inset-0 pointer-events-none z-20 animate-wonde-flash ${activeScene.flashClass}`}
       />
 
-      {/* Live 3D Starfield + Golden Ember Canvas */}
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 pointer-events-none"
-      />
+      {/* Flying Action Embers & Neon Sparks */}
+      <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none z-10" />
 
-      {/* Top Cinema Film Strip */}
-      <div className="absolute top-0 inset-x-0 h-9 sm:h-11 bg-slate-950/90 border-b border-amber-500/30 overflow-hidden flex items-center z-20 pointer-events-none">
+      {/* Top Widescreen Film Strip */}
+      <div className="absolute top-0 inset-x-0 h-9 sm:h-11 bg-black/90 border-b border-amber-500/30 overflow-hidden flex items-center z-30 pointer-events-none">
         <div className="flex items-center gap-4 whitespace-nowrap min-w-max animate-wonde-filmstrip px-2">
           {FILM_FRAMES.map((i) => (
             <div key={`top-${i}`} className="flex items-center gap-4">
               <span className="w-4 h-3 sm:w-5 sm:h-3.5 rounded-[3px] bg-slate-900 border border-amber-500/40 inline-block" />
               <span className="text-[10px] font-mono tracking-widest text-amber-400/60 uppercase">
-                {i % 2 === 0 ? 'WONDE' : 'CINEMA'}
+                {i % 2 === 0 ? 'WONDE' : 'VIP'}
               </span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Bottom Cinema Film Strip */}
-      <div className="absolute bottom-0 inset-x-0 h-9 sm:h-11 bg-slate-950/90 border-t border-amber-500/30 overflow-hidden flex items-center z-20 pointer-events-none">
+      {/* Bottom Widescreen Film Strip */}
+      <div className="absolute bottom-0 inset-x-0 h-9 sm:h-11 bg-black/90 border-t border-amber-500/30 overflow-hidden flex items-center z-30 pointer-events-none">
         <div className="flex items-center gap-4 whitespace-nowrap min-w-max animate-wonde-filmstrip-reverse px-2">
           {FILM_FRAMES.map((i) => (
             <div key={`bot-${i}`} className="flex items-center gap-4">
               <span className="w-4 h-3 sm:w-5 sm:h-3.5 rounded-[3px] bg-slate-900 border border-amber-500/40 inline-block" />
               <span className="text-[10px] font-mono tracking-widest text-amber-400/60 uppercase">
-                {i % 2 === 0 ? 'VIP' : 'MOVIES'}
+                {i % 2 === 0 ? 'MOVIES' : 'SERIES'}
               </span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Ambient Radial Gold Glow */}
-      <div className="absolute w-72 h-72 sm:w-[30rem] sm:h-[30rem] rounded-full bg-amber-500/15 blur-3xl animate-wonde-glow pointer-events-none" />
+      {/* Top-Right Skip Pill + Scene Indicator */}
+      <div className="absolute top-12 sm:top-14 inset-x-4 sm:inset-x-6 z-30 flex items-center justify-between pointer-events-none">
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/15 backdrop-blur-sm">
+          {TRAILER_SCENES.map((_, idx) => (
+            <span
+              key={idx}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                idx === sceneIndex ? 'w-5 bg-amber-400' : 'w-1.5 bg-white/30'
+              }`}
+            />
+          ))}
+        </div>
 
-      {/* Floating Movie & Entertainment Icons */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden z-10">
-        <Film
-          className="w-7 h-7 sm:w-9 sm:h-9 text-amber-400/45 absolute top-[18%] left-[10%] animate-wonde-float"
-          style={{ animationDelay: '0s' }}
-        />
-        <Clapperboard
-          className="w-7 h-7 sm:w-9 sm:h-9 text-yellow-300/45 absolute top-[20%] right-[12%] animate-wonde-float"
-          style={{ animationDelay: '0.6s' }}
-        />
-        <Tv
-          className="w-7 h-7 sm:w-8 sm:h-8 text-amber-300/40 absolute bottom-[22%] left-[12%] animate-wonde-float"
-          style={{ animationDelay: '1.1s' }}
-        />
-        <Ticket
-          className="w-7 h-7 sm:w-8 sm:h-8 text-amber-400/45 absolute bottom-[20%] right-[10%] animate-wonde-float"
-          style={{ animationDelay: '1.6s' }}
-        />
-        <Music
-          className="w-6 h-6 sm:w-7 sm:h-7 text-sky-400/40 absolute top-[45%] left-[6%] hidden sm:block animate-wonde-float"
-          style={{ animationDelay: '0.9s' }}
-        />
-        <Video
-          className="w-6 h-6 sm:w-7 sm:h-7 text-rose-400/40 absolute top-[44%] right-[7%] hidden sm:block animate-wonde-float"
-          style={{ animationDelay: '1.4s' }}
-        />
-        <Star
-          className="w-5 h-5 text-yellow-400/55 absolute top-[30%] left-[24%] animate-wonde-float"
-          style={{ animationDelay: '0.3s' }}
-        />
-        <Sparkles
-          className="w-5 h-5 text-amber-300/55 absolute bottom-[32%] right-[24%] animate-wonde-float"
-          style={{ animationDelay: '0.8s' }}
-        />
+        <button
+          type="button"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            handleSkip();
+          }}
+          className="pointer-events-auto px-3 py-1 rounded-full bg-black/75 hover:bg-slate-900 border border-amber-500/40 text-[11px] font-mono font-bold text-amber-300 tracking-wider transition"
+        >
+          SKIP &gt;&gt;
+        </button>
       </div>
 
-      {/* Top-Right Game-Style Skip Pill */}
-      <button
-        type="button"
-        onClick={(ev) => {
-          ev.stopPropagation();
-          handleSkip();
-        }}
-        className="absolute top-14 right-4 sm:right-6 z-20 px-3 py-1 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-bold text-amber-300 tracking-wider transition"
-      >
-        SKIP &gt;&gt;
-      </button>
+      {/* Center Kinetic Promo Overlay */}
+      <div className="relative z-20 flex flex-col items-center text-center max-w-2xl space-y-5">
+        {!isFinale ? (
+          /* Kinetic Movie-Edit Scene Typography (Scenes 1–3) */
+          <div key={`scene-text-${sceneIndex}`} className="space-y-3 animate-wonde-kinetic">
+            <span className="inline-block px-3.5 py-1 rounded-full bg-black/60 border border-white/20 backdrop-blur-md text-[10px] sm:text-xs font-mono tracking-[0.25em] text-amber-300 uppercase">
+              {activeScene.subline}
+            </span>
+            <h1
+              className={`text-4xl sm:text-6xl font-black tracking-wider bg-gradient-to-r ${activeScene.accent} bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]`}
+            >
+              {activeScene.headline}
+            </h1>
+          </div>
+        ) : (
+          /* Finale: Wonde VIP Logo Slam + Admin Control Reveal */
+          <div className="flex flex-col items-center space-y-4">
+            <div className="relative w-32 h-32 sm:w-40 sm:h-40 flex items-center justify-center">
+              <div className="absolute inset-0 rounded-full border-amber-400/85 animate-wonde-shockwave pointer-events-none" />
+              <div className="absolute -inset-2 rounded-full border-2 border-dashed border-amber-500/40 animate-wonde-ring-reverse" />
+              <div
+                className="absolute inset-0 rounded-full p-[3px] animate-wonde-ring"
+                style={{
+                  background:
+                    'conic-gradient(from 0deg, rgba(245,158,11,0.98), rgba(251,191,36,0.12), rgba(245,158,11,0.05), rgba(251,191,36,0.98))',
+                }}
+              >
+                <div className="w-full h-full rounded-full bg-slate-950" />
+              </div>
 
-      {/* Center Emblem & Movie/Game Sequence */}
-      <div className="relative flex flex-col items-center text-center space-y-5 z-20">
-        {/* Cinema Countdown / Premiere Badge */}
-        <div
-          className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-slate-900/90 border border-amber-500/40 text-[11px] sm:text-xs font-mono font-bold tracking-widest text-amber-300 shadow-lg animate-wonde-enter"
-          style={{ animationDelay: '100ms' }}
-        >
-          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black">
-            {countdown === 'ACTION' ? '🎬 VIP' : `0${countdown}`}
-          </span>
-          <span>
-            {countdown === 'ACTION'
-              ? 'NOW SHOWING • 49+ CHANNELS'
-              : 'INITIALIZING CINEMA ENGINE...'}
-          </span>
-        </div>
+              <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden border border-amber-400/70 shadow-2xl animate-wonde-logo">
+                <img
+                  src="/logo.jpg"
+                  alt="Wonde VIP Logo"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/45 to-transparent animate-wonde-lens-sweep pointer-events-none" />
+              </div>
 
-        {/* 3D Logo Stage with Expanding Shockwave */}
-        <div className="relative w-32 h-32 sm:w-44 sm:h-44 flex items-center justify-center">
-          {/* Golden Impact Shockwave Ring */}
-          <div
-            className="absolute inset-0 rounded-full border-amber-400/80 animate-wonde-shockwave pointer-events-none"
-            style={{ animationDelay: '0.55s' }}
-          />
-          <div
-            className="absolute inset-0 rounded-full border-yellow-300/60 animate-wonde-shockwave pointer-events-none"
-            style={{ animationDelay: '0.95s' }}
-          />
+              <div
+                className="absolute -bottom-1 right-2 w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center shadow-xl border-2 border-slate-950 animate-wonde-enter"
+                style={{ animationDelay: '350ms' }}
+              >
+                <Play className="w-4 h-4 fill-current ml-0.5" />
+              </div>
+            </div>
 
-          {/* Outer Dashed Cinema Reel Ring */}
-          <div className="absolute -inset-2.5 rounded-full border-2 border-dashed border-amber-500/35 animate-wonde-ring-reverse" />
+            <div className="space-y-1 animate-wonde-enter" style={{ animationDelay: '220ms' }}>
+              <h1 className="text-3xl sm:text-5xl font-black tracking-wider bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent animate-wonde-shimmer drop-shadow-lg">
+                WONDE VIP ADMIN
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-200 tracking-wide">
+                🎬 የፊልምና የመዝናኛ ቻናሎች መቆጣጠሪያ
+              </p>
+            </div>
+          </div>
+        )}
 
-          {/* Spinning Gold Halo Ring */}
-          <div
-            className="absolute inset-0 rounded-full p-[3px] animate-wonde-ring"
-            style={{
-              background:
-                'conic-gradient(from 0deg, rgba(245,158,11,0.98), rgba(251,191,36,0.12), rgba(245,158,11,0.05), rgba(251,191,36,0.98))',
-            }}
-          >
-            <div className="w-full h-full rounded-full bg-slate-950" />
+        {/* Bottom Entertainment HUD + Progress Bar */}
+        <div className="w-60 sm:w-80 space-y-2 pt-2">
+          <div className="flex items-center justify-center gap-2 text-[10px] sm:text-[11px] text-slate-200">
+            <span className="px-2 py-0.5 rounded-full bg-black/65 border border-amber-500/30 inline-flex items-center gap-1 backdrop-blur-sm">
+              <Film className="w-3 h-3 text-amber-400" /> Movies
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/65 border border-sky-500/30 inline-flex items-center gap-1 backdrop-blur-sm">
+              <Tv className="w-3 h-3 text-sky-400" /> Series
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/65 border border-rose-500/30 inline-flex items-center gap-1 backdrop-blur-sm">
+              <Music className="w-3 h-3 text-rose-400" /> Entertainment
+            </span>
           </div>
 
-          {/* 3D Slamming Logo + Lens Flare Sweep */}
-          <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden border border-amber-400/60 shadow-2xl animate-wonde-logo">
-            <img
-              src="/logo.jpg"
-              alt="Wonde VIP Logo"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/45 to-transparent animate-wonde-lens-sweep pointer-events-none" />
-          </div>
-
-          {/* Play Accent Badge */}
-          <div
-            className="absolute -bottom-1 right-2 w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center shadow-xl border-2 border-slate-950 animate-wonde-enter"
-            style={{ animationDelay: '650ms' }}
-          >
-            <Play className="w-4 h-4 fill-current ml-0.5" />
-          </div>
-        </div>
-
-        {/* Shimmering Title & Subtitle */}
-        <div
-          className="space-y-1.5 animate-wonde-enter"
-          style={{ animationDelay: '400ms' }}
-        >
-          <h1 className="text-3xl sm:text-4xl font-black tracking-wider bg-gradient-to-r from-amber-400 via-yellow-100 to-amber-500 bg-clip-text text-transparent animate-wonde-shimmer">
-            WONDE VIP ADMIN
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-200 tracking-wide drop-shadow">
-            🎬 የፊልምና የመዝናኛ ቻናሎች መቆጣጠሪያ • Cinema Control Center
-          </p>
-        </div>
-
-        {/* Entertainment HUD Tags */}
-        <div
-          className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-200 animate-wonde-enter"
-          style={{ animationDelay: '680ms' }}
-        >
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-500/30 inline-flex items-center gap-1">
-            <Film className="w-3 h-3 text-amber-400" /> Movies
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-sky-500/30 inline-flex items-center gap-1">
-            <Tv className="w-3 h-3 text-sky-400" /> Series
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-rose-500/30 inline-flex items-center gap-1">
-            <Music className="w-3 h-3 text-rose-400" /> Entertainment
-          </span>
-        </div>
-
-        {/* Game-Style Loading Bar + Percentage */}
-        <div
-          className="w-56 sm:w-72 space-y-1.5 animate-wonde-enter"
-          style={{ animationDelay: '500ms' }}
-        >
-          <div className="flex items-center justify-between text-[10px] font-mono text-amber-300/90">
-            <span>LOADING VIP SYSTEM</span>
-            <span>{progressPct}%</span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-slate-900/90 border border-slate-800 overflow-hidden p-[1px]">
-            <div className="w-full h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-300 to-orange-500 animate-wonde-progress" />
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] font-mono text-amber-300/90 drop-shadow">
+              <span>WONDE VIP PROMO</span>
+              <span>{progressPct}%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-black/80 border border-white/15 overflow-hidden">
+              <div className="w-full h-full rounded-full bg-gradient-to-r from-cyan-400 via-amber-400 to-orange-500 animate-wonde-progress" />
+            </div>
           </div>
         </div>
       </div>

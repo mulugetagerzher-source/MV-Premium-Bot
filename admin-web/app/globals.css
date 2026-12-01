@@ -12,32 +12,85 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-@keyframes wondeCinemaPan {
+@keyframes wondeEditPunch {
   0% {
-    opacity: 0;
-    transform: scale(1.02) translate3d(0, 0, 0);
+    transform: scale(1.24) translate3d(-2%, 1%, 0) rotate(-1.4deg);
+    filter: brightness(1.35) contrast(1.12);
   }
-  18% {
-    opacity: 0.92;
+  25% {
+    transform: scale(1.06) translate3d(0.5%, -0.5%, 0) rotate(0.4deg);
+    filter: brightness(1.05) contrast(1.08);
   }
   100% {
-    opacity: 0.95;
-    transform: scale(1.16) translate3d(-1.5%, -1%, 0);
+    transform: scale(1.16) translate3d(1.5%, -1%, 0) rotate(0deg);
+    filter: brightness(0.95) contrast(1.08);
+  }
+}
+
+@keyframes wondeEditWhip {
+  0% {
+    transform: scale(1.22) translate3d(3%, -1%, 0) rotate(1.2deg);
+    filter: brightness(1.4) saturate(1.25);
+  }
+  30% {
+    transform: scale(1.05) translate3d(-0.5%, 0.5%, 0) rotate(-0.3deg);
+    filter: brightness(1.08) saturate(1.15);
+  }
+  100% {
+    transform: scale(1.15) translate3d(-2%, 0.5%, 0) rotate(0deg);
+    filter: brightness(0.95) saturate(1.1);
+  }
+}
+
+@keyframes wondeFlashCut {
+  0% {
+    opacity: 0.92;
+  }
+  35% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes wondeKineticPop {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.45em;
+    transform: scale(1.28) translateY(8px);
+    filter: blur(4px);
+  }
+  35% {
+    opacity: 1;
+    letter-spacing: 0.22em;
+    transform: scale(1) translateY(0);
+    filter: blur(0px);
+  }
+  85% {
+    opacity: 1;
+    letter-spacing: 0.26em;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 0.85;
+    letter-spacing: 0.28em;
+    transform: scale(1.05);
   }
 }
 
 @keyframes wondeLogoSlam {
   0% {
     opacity: 0;
-    transform: perspective(900px) scale(0.22) translateY(28px) rotateX(20deg);
+    transform: perspective(900px) scale(0.2) translateY(24px) rotateX(18deg);
     filter: brightness(2) blur(6px);
   }
   60% {
     opacity: 1;
     transform: perspective(900px) scale(1.08) translateY(-4px) rotateX(0deg);
-    filter: brightness(1.25) blur(0px);
+    filter: brightness(1.2) blur(0px);
   }
-  80% {
+  82% {
     transform: perspective(900px) scale(0.97) translateY(0) rotateX(0deg);
   }
   100% {
@@ -81,7 +134,7 @@ body {
 @keyframes wondeFadeSlideUp {
   0% {
     opacity: 0;
-    transform: translateY(20px) scale(0.96);
+    transform: translateY(18px) scale(0.97);
   }
   100% {
     opacity: 1;
@@ -121,17 +174,6 @@ body {
   }
 }
 
-@keyframes wondeGlowPulse {
-  0%, 100% {
-    opacity: 0.38;
-    transform: scale(0.94);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(1.1);
-  }
-}
-
 @keyframes wondeFilmScroll {
   0% {
     transform: translateX(0);
@@ -150,42 +192,28 @@ body {
   }
 }
 
-@keyframes wondeFloat {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-    opacity: 0.25;
-  }
-  50% {
-    transform: translateY(-16px) rotate(8deg);
-    opacity: 0.65;
-  }
+.animate-wonde-punch {
+  animation: wondeEditPunch 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes wondeProjectorFlicker {
-  0%, 100% {
-    opacity: 0.35;
-  }
-  45% {
-    opacity: 0.52;
-  }
-  50% {
-    opacity: 0.28;
-  }
-  55% {
-    opacity: 0.55;
-  }
+.animate-wonde-whip {
+  animation: wondeEditWhip 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-wonde-cinema-pan {
-  animation: wondeCinemaPan 5.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-wonde-flash {
+  animation: wondeFlashCut 0.38s ease-out forwards;
+}
+
+.animate-wonde-kinetic {
+  animation: wondeKineticPop 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-wonde-logo {
-  animation: wondeLogoSlam 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: wondeLogoSlam 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-wonde-shockwave {
-  animation: wondeShockwave 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: wondeShockwave 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-wonde-ring {
@@ -196,60 +224,48 @@ body {
   animation: wondeRingReverse 8s linear infinite;
 }
 
-.animate-wonde-glow {
-  animation: wondeGlowPulse 2.4s ease-in-out infinite;
-}
-
 .animate-wonde-progress {
   transform-origin: left center;
-  animation: wondeProgressFill 4.4s cubic-bezier(0.35, 0, 0.2, 1) forwards;
+  animation: wondeProgressFill 5.1s cubic-bezier(0.35, 0, 0.2, 1) forwards;
 }
 
 .animate-wonde-enter {
   opacity: 0;
-  animation: wondeFadeSlideUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: wondeFadeSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-wonde-shimmer {
   background-size: 200% auto;
-  animation: wondeTextShimmer 2.6s linear infinite;
+  animation: wondeTextShimmer 2.4s linear infinite;
 }
 
 .animate-wonde-lens-sweep {
-  animation: wondeLensSweep 1.6s ease-in-out 0.65s forwards;
+  animation: wondeLensSweep 1.4s ease-in-out 0.35s forwards;
 }
 
 .animate-wonde-filmstrip {
-  animation: wondeFilmScroll 11s linear infinite;
+  animation: wondeFilmScroll 10s linear infinite;
 }
 
 .animate-wonde-filmstrip-reverse {
-  animation: wondeFilmScrollReverse 11s linear infinite;
-}
-
-.animate-wonde-float {
-  animation: wondeFloat 3.4s ease-in-out infinite;
-}
-
-.animate-wonde-projector {
-  animation: wondeProjectorFlicker 3.2s ease-in-out infinite;
+  animation: wondeFilmScrollReverse 10s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-wonde-cinema-pan,
+  .animate-wonde-punch,
+  .animate-wonde-whip,
+  .animate-wonde-flash,
+  .animate-wonde-kinetic,
   .animate-wonde-logo,
   .animate-wonde-shockwave,
   .animate-wonde-ring,
   .animate-wonde-ring-reverse,
-  .animate-wonde-glow,
   .animate-wonde-progress,
   .animate-wonde-enter,
   .animate-wonde-shimmer,
   .animate-wonde-lens-sweep,
   .animate-wonde-filmstrip,
-  .animate-wonde-filmstrip-reverse,
-  .animate-wonde-float,
-  .animate-wonde-projector {
+  .animate-wonde-filmstrip-reverse {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
