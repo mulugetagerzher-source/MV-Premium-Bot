@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase";
 import { BOT_CONFIG } from "@/lib/config";
+import { isAuthorizedAdminRequest } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -63,7 +64,10 @@ async function fetchAllBotUserIds(): Promise<number[]> {
   return Array.from(ids);
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!isAuthorizedAdminRequest(req)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const userIds = await fetchAllBotUserIds();
     return NextResponse.json({
@@ -81,6 +85,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isAuthorizedAdminRequest(req)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const token = BOT_CONFIG.botToken;
     if (!token) {

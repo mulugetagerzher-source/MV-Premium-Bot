@@ -10,6 +10,7 @@ import {
   editMessageText,
   deleteMessage,
   answerCallbackQuery,
+  forwardMessage,
   getFile,
   getChat,
   createChatInviteLink,
@@ -75,11 +76,13 @@ function extractVerificationTargetFromPdf(pdfBuf: Buffer): string | null {
 
 const pendingUserPackage = new Map<number, string>();
 
-// Helper to calculate expiry date based on package or amount
-function calculateExpiry(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString();
+// Helper to calculate expiry date based on package or amount (preserving remaining VIP days if renewing early)
+function calculateStackedExpiry(existingExpiry: string | null | undefined, days: number): string {
+  const now = Date.now();
+  const baseMs = existingExpiry ? new Date(existingExpiry).getTime() : 0;
+  const start = baseMs > now ? new Date(baseMs) : new Date(now);
+  start.setDate(start.getDate() + days);
+  return start.toISOString();
 }
 
 function getPackageForAmount(amount: number) {
@@ -88,6 +91,99 @@ function getPackageForAmount(amount: number) {
   if (amount >= 800)  return BOT_CONFIG.packages["3month"];
   if (amount >= 600)  return BOT_CONFIG.packages["2month"];
   return BOT_CONFIG.packages["1month"];
+}
+
+async function unbanFromAllVipChannels(userId: number, token: string) {
+  for (let i = 0; i < BOT_CONFIG.channels.length; i += 15) {
+    const batch = BOT_CONFIG.channels.slice(i, i + 15);
+    await Promise.all(
+      batch.map((chId) => unbanChatMember(chId, userId, token).catch(() => {}))
+    );
+  }
+}
+
+async function sendVipStatusMessage(
+  supabase: ReturnType<typeof createSupabaseAdmin>,
+  chatId: number | string,
+  userId: number,
+  token: string
+) {
+  if (isAdminUser(userId)) {
+    await sendMessage(
+      chatId,
+      `👑 <b>የአድሚን ሁኔታ (Admin VIP)</b>\n\n✅ አካውንትዎ ቋሚ የAdmin VIP መዳረሻ አለው።`,
+      {
+        parse_mode: "HTML",
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
+            [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
+          ],
+        },
+        botToken: token,
+      }
+    );
+    return;
+  }
+
+  const { data: userRow } = await supabase
+    .from("users")
+    .select("is_vip, start_date, expiry_date")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const nowMs = Date.now();
+  const expMs = userRow?.expiry_date ? new Date(userRow.expiry_date).getTime() : 0;
+  const active = userRow?.is_vip === 1 && (!userRow.expiry_date || expMs > nowMs);
+
+  if (active) {
+    const daysLeft = userRow?.expiry_date ? Math.max(1, Math.ceil((expMs - nowMs) / 86400000)) : null;
+    const startStr = userRow?.start_date
+      ? new Date(userRow.start_date).toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" })
+      : "—";
+    const expStr = userRow?.expiry_date
+      ? new Date(userRow.expiry_date).toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" })
+      : "ያልተገደበ (Unlimited)";
+
+    await sendMessage(
+      chatId,
+      `${e("green_check")} <b>የVIP አባልነት ሁኔታ: ንቁ (Active)</b>\n\n` +
+      `🆔 User ID: <code>${userId}</code>\n` +
+      `📅 የተጀመረበት ቀን: <b>${startStr}</b>\n` +
+      `⏳ የሚያበቃበት ቀን: <b>${expStr}</b>\n` +
+      (daysLeft !== null ? `🔋 የቀረዎት ጊዜ: <b>${daysLeft} ቀን</b>\n` : "") +
+      `\n<i>አስቀድመው ካደሱ የቀረዎት ቀናት አይጠፉም — አዲሱ ጊዜ ከቀረዎት ላይ ይደመርልዎታል!</i>`,
+      {
+        parse_mode: "HTML",
+        protect_content: true,
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
+            [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
+            [{ text: "➕ ጊዜ ማራዘም (Renew VIP)", callback_data: "buy_vip" }],
+          ],
+        },
+        botToken: token,
+      }
+    );
+    return;
+  }
+
+  await sendMessage(
+    chatId,
+    `${e("error")} <b>የVIP አባልነት የለዎትም / ጊዜው አልቋል</b>\n\n` +
+    `🆔 User ID: <code>${userId}</code>\n` +
+    `ሁሉንም የቪአይፒ ቻናሎች ለመቀላቀል ከታች ያለውን በተን ተጭነው ይመዝገቡ።`,
+    {
+      parse_mode: "HTML",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "VIP ቻናሉን ለመቀላቀል", callback_data: "buy_vip", icon_custom_emoji_id: e_id("vip_door") }],
+        ],
+      },
+      botToken: token,
+    }
+  );
 }
 
 const processedUpdates = new Set<number>();
@@ -240,6 +336,7 @@ export async function POST(req: NextRequest) {
             reply_markup: {
               inline_keyboard: [
                 [{ text: "VIP ቻናሉን ለመቀላቀል", callback_data: "buy_vip", icon_custom_emoji_id: e_id("vip_door") }],
+                [{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }],
               ],
             },
             botToken: token,
@@ -546,6 +643,286 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true });
       }
 
+      // Action: My VIP Status (/status button)
+      if (data === "my_status") {
+        await sendVipStatusMessage(supabase, chatId, userId, token);
+        return NextResponse.json({ ok: true });
+      }
+
+      // Action: Send failed receipt to Admin Manual Review Queue
+      if (data.startsWith("manual_")) {
+        const origMsgId = Number(data.replace("manual_", ""));
+        const senderFullName =
+          [cq.from.first_name, cq.from.last_name].filter(Boolean).join(" ") ||
+          cq.from.username ||
+          "Telegram User";
+        const senderUsername = cq.from.username ? `@${cq.from.username}` : "No_username";
+        const txId = `PENDING-${userId}-${origMsgId || messageId}`;
+
+        // Avoid duplicate pending tickets for the same receipt message
+        const { data: existingTicket } = await supabase
+          .from("payments")
+          .select("id, status")
+          .eq("transaction_id", txId)
+          .maybeSingle();
+
+        if (existingTicket?.status === "approved") {
+          await editMessageText(
+            chatId,
+            messageId,
+            `${e("green_check")} <b>ይህ ደረሰኝ አስቀድሞ በAdmin ጸድቋል!</b>`,
+            {
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [[{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }]],
+              },
+              botToken: token,
+            }
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        if (existingTicket?.status === "pending") {
+          await editMessageText(
+            chatId,
+            messageId,
+            `⏳ <b>ደረሰኝዎ አስቀድሞ ለAdmin ተልኳል!</b>\n\nእባክዎ Admin እስኪያረጋግጡ በትዕግስት ይጠብቁ። ሲጸድቅ ወዲያውኑ መልእክት ይደርስዎታል።`,
+            { parse_mode: "HTML", botToken: token }
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        const { data: insertedPay, error: pendingErr } = await supabase
+          .from("payments")
+          .insert({
+            user_id: userId,
+            payer_name: senderFullName,
+            phone: senderUsername,
+            transaction_id: txId,
+            amount: 0,
+            bank: "Manual",
+            status: "pending",
+          })
+          .select("id")
+          .single();
+
+        if (pendingErr) {
+          console.error("Manual review insert error:", pendingErr);
+        }
+
+        const paymentId = insertedPay?.id || 0;
+        const reviewKeyboard = [
+          [
+            { text: "✅ 1 ወር (300)", callback_data: `adm_ok_${userId}_1month_${paymentId}` },
+            { text: "✅ 2 ወር (600)", callback_data: `adm_ok_${userId}_2month_${paymentId}` },
+          ],
+          [
+            { text: "✅ 3 ወር (800)", callback_data: `adm_ok_${userId}_3month_${paymentId}` },
+            { text: "✅ 6 ወር (1600)", callback_data: `adm_ok_${userId}_6month_${paymentId}` },
+          ],
+          [
+            { text: "✅ 1 አመት (3000)", callback_data: `adm_ok_${userId}_1year_${paymentId}` },
+            { text: "❌ አይደለም (Reject)", callback_data: `adm_no_${userId}_${paymentId}` },
+          ],
+        ];
+
+        for (const adminIdStr of BOT_CONFIG.adminIds) {
+          try {
+            if (origMsgId > 0) {
+              await forwardMessage(adminIdStr, chatId, origMsgId, token).catch(() => {});
+            }
+            await sendMessage(
+              adminIdStr,
+              `📩 <b>አዲስ Manual የክፍያ ማረጋገጫ ጥያቄ</b>\n\n` +
+              `👤 ስም: <b>${escapeHtml(senderFullName)}</b> (${escapeHtml(senderUsername)})\n` +
+              `🆔 User ID: <code>${userId}</code>\n` +
+              `🧾 Ticket ID: <code>#${paymentId || origMsgId}</code>\n\n` +
+              `ከላይ የተላከውን ደረሰኝ አይተው ፓኬጁን በመምረጥ VIP ያጽድቁ ወይም ይሰርዙ:`,
+              {
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: reviewKeyboard },
+                botToken: token,
+              }
+            );
+          } catch (err) {
+            console.warn(`Failed to notify admin ${adminIdStr}:`, err);
+          }
+        }
+
+        await editMessageText(
+          chatId,
+          messageId,
+          `✅ <b>ደረሰኝዎ ለAdmin ተልኳል!</b>\n\n` +
+          `Admin እንዳረጋገጡ ወዲያውኑ የVIP መዳረሻዎ ተከፍቶ መልእክት ይደርስዎታል።\n` +
+          `${e("bell")} አስቸኳይ ከሆነ ➡️ ${BOT_CONFIG.supportContact}`,
+          {
+            parse_mode: "HTML",
+            reply_markup: {
+              inline_keyboard: [[{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }]],
+            },
+            botToken: token,
+          }
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      // Action: Admin Approves Manual Payment (adm_ok_<userId>_<pkgKey>_<paymentId>)
+      if (data.startsWith("adm_ok_")) {
+        if (!isAdminUser(userId)) {
+          return NextResponse.json({ ok: true });
+        }
+        const parts = data.split("_");
+        const targetUserId = Number(parts[2]);
+        const pkgKey = parts[3] || "1month";
+        const paymentId = Number(parts[4] || 0);
+        const pkg = BOT_CONFIG.packages[pkgKey] || BOT_CONFIG.packages["1month"];
+
+        if (!Number.isFinite(targetUserId) || targetUserId <= 0) {
+          return NextResponse.json({ ok: true });
+        }
+
+        if (paymentId > 0) {
+          const { data: existingPay } = await supabase
+            .from("payments")
+            .select("status")
+            .eq("id", paymentId)
+            .maybeSingle();
+
+          if (existingPay?.status === "approved") {
+            await editMessageText(
+              chatId,
+              messageId,
+              `✅ <b>ይህ ክፍያ (Ticket #${paymentId}) አስቀድሞ ጸድቋል።</b>`,
+              { parse_mode: "HTML", botToken: token }
+            );
+            return NextResponse.json({ ok: true });
+          }
+        }
+
+        const { data: targetUser } = await supabase
+          .from("users")
+          .select("full_name, username, expiry_date")
+          .eq("user_id", targetUserId)
+          .maybeSingle();
+
+        const nowIso = new Date().toISOString();
+        const expiryDate = calculateStackedExpiry(targetUser?.expiry_date, pkg.days);
+        const targetName = targetUser?.full_name || `User ${targetUserId}`;
+        const targetUsername = targetUser?.username || "No_username";
+
+        await supabase.from("users").upsert(
+          {
+            user_id: targetUserId,
+            full_name: targetName,
+            username: targetUsername,
+            is_vip: 1,
+            start_date: nowIso,
+            expiry_date: expiryDate,
+            updated_at: nowIso,
+          },
+          { onConflict: "user_id" }
+        );
+
+        if (paymentId > 0) {
+          await supabase
+            .from("payments")
+            .update({ status: "approved", amount: pkg.price })
+            .eq("id", paymentId);
+        }
+
+        await unbanFromAllVipChannels(targetUserId, token);
+
+        const expFormatted = new Date(expiryDate).toLocaleDateString("en-GB", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        });
+
+        // Notify the user
+        await sendMessage(targetUserId, "🔐 <b>የVIP አባልነትዎ በAdmin ጸድቋል!</b>", {
+          parse_mode: "HTML",
+          reply_markup: { remove_keyboard: true },
+          botToken: token,
+        }).catch(() => {});
+
+        await sendMessage(
+          targetUserId,
+          `${e("green_check")} <b>ክፍያዎ በAdmin ተረጋግጦ ጸድቋል!</b>\n\n` +
+          `📦 ፓኬጅ: <b>${pkg.label}</b>\n` +
+          `📅 የሚያበቃበት ቀን: <b>${expFormatted}</b>\n` +
+          `🆔 User ID: <code>${targetUserId}</code>\n\n` +
+          `🎉 <b>እንኳን ደስ አለዎት! ከታች ያለውን ቁልፍ ተጭነው ቻናሎቹን ይቀላቀሉ:</b>`,
+          {
+            parse_mode: "HTML",
+            protect_content: true,
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
+                [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
+                [{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }],
+              ],
+            },
+            botToken: token,
+          }
+        ).catch(() => {});
+
+        await editMessageText(
+          chatId,
+          messageId,
+          `✅ <b>በAdmin ጸድቋል!</b>\n\n` +
+          `👤 ተጠቃሚ: <b>${escapeHtml(targetName)}</b> (<code>${targetUserId}</code>)\n` +
+          `📦 ፓኬጅ: <b>${pkg.label}</b>\n` +
+          `📅 የVIP ማብቂያ: <b>${expFormatted}</b>\n` +
+          `👮 ያጸደቀው: <b>${escapeHtml(fullName)}</b>`,
+          { parse_mode: "HTML", botToken: token }
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      // Action: Admin Rejects Manual Payment (adm_no_<userId>_<paymentId>)
+      if (data.startsWith("adm_no_")) {
+        if (!isAdminUser(userId)) {
+          return NextResponse.json({ ok: true });
+        }
+        const parts = data.split("_");
+        const targetUserId = Number(parts[2]);
+        const paymentId = Number(parts[3] || 0);
+
+        if (paymentId > 0) {
+          await supabase
+            .from("payments")
+            .update({ status: "rejected" })
+            .eq("id", paymentId);
+        }
+
+        if (Number.isFinite(targetUserId) && targetUserId > 0) {
+          await sendMessage(
+            targetUserId,
+            `${e("error")} <b>የላኩት ደረሰኝ በAdmin ተቀባይነት አላገኘም</b>\n\n` +
+            `እባክዎ ትክክለኛ የክፍያ ደረሰኝ/SMS መሆኑን አረጋግጠው እንደገና ይላኩ ወይም ${BOT_CONFIG.supportContact} ያናግሩን።`,
+            {
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "እንደገና ሞክር", callback_data: "buy_vip", icon_custom_emoji_id: e_id("back") }],
+                ],
+              },
+              botToken: token,
+            }
+          ).catch(() => {});
+        }
+
+        await editMessageText(
+          chatId,
+          messageId,
+          `❌ <b>ክፍያው ውድቅ ተደርጓል (Rejected)</b>\n\n` +
+          `🆔 User ID: <code>${targetUserId}</code>\n` +
+          `👮 የወሰነው Admin: <b>${escapeHtml(fullName)}</b>`,
+          { parse_mode: "HTML", botToken: token }
+        );
+        return NextResponse.json({ ok: true });
+      }
+
       return NextResponse.json({ ok: true });
     }
 
@@ -657,6 +1034,7 @@ export async function POST(req: NextRequest) {
                 inline_keyboard: [
                   [{ text: "📊 Open Web Dashboard", web_app: { url: process.env.NEXT_PUBLIC_APP_URL || "https://wonde-vip-admin.vercel.app" } }],
                   [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", callback_data: "buy_vip" }],
+                  [{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }],
                 ],
               },
               botToken: token,
@@ -676,11 +1054,18 @@ export async function POST(req: NextRequest) {
             reply_markup: {
               inline_keyboard: [
                 [{ text: "VIP ቻናሉን ለመቀላቀል", callback_data: "buy_vip", icon_custom_emoji_id: e_id("vip_door") }],
+                [{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }],
               ],
             },
             botToken: token,
           }
         );
+        return NextResponse.json({ ok: true });
+      }
+
+      // Command: /status
+      if (text === "/status" || text === "📅 የVIP ጊዜዬ") {
+        await sendVipStatusMessage(supabase, chatId, userId, token);
         return NextResponse.json({ ok: true });
       }
 
@@ -1009,9 +1394,15 @@ export async function POST(req: NextRequest) {
             }
           }
 
-          // 3. Activate VIP Subscription in Supabase (strictly using schema columns)
+          // 3. Activate VIP Subscription in Supabase (stacking remaining days if already active)
+          const { data: existingVipRow } = await supabase
+            .from("users")
+            .select("expiry_date")
+            .eq("user_id", userId)
+            .maybeSingle();
+
           const nowIso = new Date().toISOString();
-          const expiryDate = calculateExpiry(pkg.days);
+          const expiryDate = calculateStackedExpiry(existingVipRow?.expiry_date, pkg.days);
           const { error: vipErr } = await supabase.from("users").upsert(
             {
               user_id: userId,
@@ -1030,16 +1421,16 @@ export async function POST(req: NextRequest) {
           }
 
           // Unban from all VIP channels in batches so previously expired users can rejoin
-          for (let i = 0; i < BOT_CONFIG.channels.length; i += 15) {
-            const batch = BOT_CONFIG.channels.slice(i, i + 15);
-            await Promise.all(
-              batch.map((chId) => unbanChatMember(chId, userId, token).catch(() => {}))
-            );
-          }
+          await unbanFromAllVipChannels(userId, token);
 
           // 4. Send Success and VIP Link with authentic premium emojis
           const methodIcon =
             bankName === "CBE" ? e("cbe") : bankName === "BOA" || bankName === "ABYSSINIA" ? e("abyssinia") : e("telebirr");
+          const expFormatted = new Date(expiryDate).toLocaleDateString("en-GB", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          });
 
           const successMsg =
             `${e("green_check")} <b>ክፍያዎ ተረጋግጧል!</b>\n\n` +
@@ -1049,7 +1440,8 @@ export async function POST(req: NextRequest) {
             `${e("msg_phone")} ስልክ: <b>${finalPhone}</b>\n` +
             `${e("msg_amount")} መጠን: <b>${amount} ብር</b>\n` +
             `${e("msg_tid")} TID: <code>${tid}</code>\n` +
-            `${e("msg_userid")} User ID: <code>${userId}</code>\n\n` +
+            `${e("msg_userid")} User ID: <code>${userId}</code>\n` +
+            `📅 የሚያበቃበት ቀን: <b>${expFormatted}</b>\n\n` +
             `🎉 <b>እንኳን ደስ አለዎት! የVIP አባልነትዎ ተጀምሯል።</b>\n\n` +
             `ከታች ያለውን <b>"VIP ቻናሉን ለመቀላቀል"</b> የሚለውን ቁልፍ በመጫን ቻናሎቹን ይቀላቀሉ:`;
 
@@ -1117,15 +1509,17 @@ export async function POST(req: NextRequest) {
 
           return NextResponse.json({ ok: true });
         } else {
-          // Verification failed
+          // Verification failed — offer manual admin forwarding + retry
           await sendMessage(
             chatId,
             `${e("error")} <b>ደረሰኙ አልተረጋገጠም</b>\n\n${verification.error || "የተላከው መረጃ ትክክለኛ የክፍያ ደረሰኝ አይደለም።"}\n\n` +
+            `📩 ትክክለኛ ክፍያ ከፈጸሙ ከታች ያለውን <b>"ለ Admin ላክ"</b> በተን በመጫን ደረሰኙን በቀጥታ ለAdmin መላክ ይችላሉ።\n` +
             `${e("bell")} ችግር ካጋጠመዎት ➡️ ${BOT_CONFIG.supportContact} ያናግሩን።`,
             {
               parse_mode: "HTML",
               reply_markup: {
                 inline_keyboard: [
+                  [{ text: "📩 ለ Admin ላክ (Manual Review)", callback_data: `manual_${msg.message_id}` }],
                   [{ text: "እንደገና ሞክር", callback_data: "buy_vip", icon_custom_emoji_id: e_id("back") }],
                 ],
               },

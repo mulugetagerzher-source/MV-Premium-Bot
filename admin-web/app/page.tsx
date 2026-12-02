@@ -4,11 +4,13 @@ export const dynamic = 'force-dynamic';
 
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
+  BarChart3,
   Bot,
   Clock,
   CreditCard,
   Crown,
   Film,
+  LogOut,
   Megaphone,
   MessageSquare,
   Radio,
@@ -22,6 +24,8 @@ import { supabase } from '../lib/supabase';
 import WindowControls from '../components/WindowControls';
 import AdminComposer, { ComposerMode } from '../components/AdminComposer';
 import IntroSplash from '../components/IntroSplash';
+import AdminLoginGate from '../components/AdminLoginGate';
+import RevenueAnalytics from '../components/RevenueAnalytics';
 
 interface User {
   user_id: number;
@@ -45,7 +49,23 @@ interface Payment {
   created_at: string;
 }
 
-type AdminTab = 'payments' | 'users' | ComposerMode;
+type AdminTab = 'payments' | 'analytics' | 'users' | ComposerMode;
+
+function getDaysForAmount(amount: number): number {
+  if (amount >= 3000) return 365;
+  if (amount >= 1600) return 180;
+  if (amount >= 800) return 90;
+  if (amount >= 600) return 60;
+  return 30;
+}
+
+function calculateStackedExpiryIso(existingExpiry: string | undefined, days: number): string {
+  const now = Date.now();
+  const baseMs = existingExpiry ? new Date(existingExpiry).getTime() : 0;
+  const start = !isNaN(baseMs) && baseMs > now ? new Date(baseMs) : new Date(now);
+  start.setDate(start.getDate() + days);
+  return start.toISOString();
+}
 type WindowState = 'open' | 'minimized' | 'closed';
 type PaymentFilter = 'all' | 'approved' | 'pending' | 'rejected';
 type UserFilter = 'all' | 'vip' | 'expiring' | 'regular';
@@ -68,6 +88,14 @@ function getBankBadgeStyle(bank?: string | null): string {
 }
 
 export default function AdminDashboardPage() {
+  return (
+    <AdminLoginGate>
+      <AdminDashboardWorkspace />
+    </AdminLoginGate>
+  );
+}
+
+function AdminDashboardWorkspace() {
   const [users, setUsers] = useState<User[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [channelCount, setChannelCount] = useState<number>(49);
@@ -168,12 +196,12 @@ export default function AdminDashboardPage() {
     setActionLoadingId(user.user_id);
     const newStatus = user.is_vip === 1 ? 0 : 1;
     const nowStr = new Date().toISOString();
-    const expiryStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const expiryStr = calculateStackedExpiryIso(user.expiry_date, 30);
 
     const payload =
       newStatus === 1
-        ? { is_vip: 1, start_date: nowStr, expiry_date: expiryStr }
-        : { is_vip: 0 };
+        ? { is_vip: 1, start_date: nowStr, expiry_date: expiryStr, updated_at: nowStr }
+        : { is_vip: 0, updated_at: nowStr };
 
     await supabase.from('users').update(payload).eq('user_id', user.user_id);
     await fetch('/api/admin/vip', {
@@ -182,6 +210,7 @@ export default function AdminDashboardPage() {
       body: JSON.stringify({
         userId: user.user_id,
         action: newStatus === 1 ? 'grant' : 'revoke',
+        notifyUser: newStatus === 1,
       }),
     }).catch(() => {});
     await fetchData();
@@ -189,13 +218,50 @@ export default function AdminDashboardPage() {
   };
 
   const handleUpdatePaymentStatus = async (
-    paymentId: number,
+    payment: Payment,
     status: 'approved' | 'rejected'
   ) => {
-    setActionLoadingId(paymentId);
-    await supabase.from('payments').update({ status }).eq('id', paymentId);
+    setActionLoadingId(payment.id);
+    await supabase.from('payments').update({ status }).eq('id', payment.id);
+
+    if (status === 'approved') {
+      const existingUser = userMap.get(payment.user_id);
+      const days = getDaysForAmount(Number(payment.amount) || 300);
+      const nowStr = new Date().toISOString();
+      const expiryStr = calculateStackedExpiryIso(existingUser?.expiry_date, days);
+
+      await supabase.from('users').upsert(
+        {
+          user_id: payment.user_id,
+          full_name: existingUser?.full_name || payment.payer_name || `User ${payment.user_id}`,
+          username: existingUser?.username || 'No_username',
+          is_vip: 1,
+          start_date: nowStr,
+          expiry_date: expiryStr,
+          updated_at: nowStr,
+        },
+        { onConflict: 'user_id' }
+      );
+
+      await fetch('/api/admin/vip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: payment.user_id,
+          action: 'grant',
+          notifyUser: true,
+          amount: Number(payment.amount) || 300,
+        }),
+      }).catch(() => {});
+    }
+
     await fetchData();
     setActionLoadingId(null);
+  };
+
+  const handleLogout = async () => {
+    await fetch('/api/admin/auth', { method: 'DELETE' }).catch(() => {});
+    window.location.reload();
   };
 
   const handleSyncWebhook = async () => {
@@ -341,6 +407,13 @@ export default function AdminDashboardPage() {
       group: 'manage',
       icon: CreditCard,
       badge: payments.length,
+    },
+    {
+      id: 'analytics',
+      label: 'Revenue & Reports',
+      shortLabel: 'Stats',
+      group: 'manage',
+      icon: BarChart3,
     },
     {
       id: 'users',
@@ -580,6 +653,14 @@ export default function AdminDashboardPage() {
               <Film className="w-3.5 h-3.5" />
               <span>Replay Cinema Intro</span>
             </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-semibold text-rose-300 transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Lock / Sign Out</span>
+            </button>
             <div className="flex items-center justify-between px-2 text-[11px] text-slate-500">
               <span>Supabase Realtime</span>
               <span className="text-emerald-400 font-semibold">● Online</span>
@@ -647,6 +728,14 @@ export default function AdminDashboardPage() {
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                   <span className="hidden sm:inline">Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Lock / Sign Out"
+                  className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 transition"
+                >
+                  <LogOut className="w-4 h-4" />
                 </button>
 
                 <WindowControls
@@ -892,7 +981,9 @@ export default function AdminDashboardPage() {
 
           {/* Active Section Content */}
           <div key={activeTab} className="animate-wonde-enter">
-            {activeTab === 'post_bot' ||
+            {activeTab === 'analytics' ? (
+              <RevenueAnalytics payments={payments} users={users} />
+            ) : activeTab === 'post_bot' ||
             activeTab === 'post_channels' ||
             activeTab === 'message_all' ||
             activeTab === 'message_user' ? (
@@ -1056,7 +1147,7 @@ export default function AdminDashboardPage() {
                                     {p.status !== 'approved' && (
                                       <button
                                         disabled={actionLoadingId === p.id}
-                                        onClick={() => handleUpdatePaymentStatus(p.id, 'approved')}
+                                        onClick={() => handleUpdatePaymentStatus(p, 'approved')}
                                         className="px-3 py-1 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-white mr-1.5 transition disabled:opacity-50"
                                       >
                                         Approve
@@ -1065,7 +1156,7 @@ export default function AdminDashboardPage() {
                                     {p.status !== 'rejected' && (
                                       <button
                                         disabled={actionLoadingId === p.id}
-                                        onClick={() => handleUpdatePaymentStatus(p.id, 'rejected')}
+                                        onClick={() => handleUpdatePaymentStatus(p, 'rejected')}
                                         className="px-3 py-1 text-xs rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/30 text-rose-300 transition disabled:opacity-50"
                                       >
                                         Reject
@@ -1184,7 +1275,7 @@ export default function AdminDashboardPage() {
                                 {p.status !== 'approved' && (
                                   <button
                                     disabled={actionLoadingId === p.id}
-                                    onClick={() => handleUpdatePaymentStatus(p.id, 'approved')}
+                                    onClick={() => handleUpdatePaymentStatus(p, 'approved')}
                                     className="flex-1 py-2 px-3 text-xs font-semibold rounded-xl bg-emerald-600 text-white disabled:opacity-50"
                                   >
                                     Approve
@@ -1193,7 +1284,7 @@ export default function AdminDashboardPage() {
                                 {p.status !== 'rejected' && (
                                   <button
                                     disabled={actionLoadingId === p.id}
-                                    onClick={() => handleUpdatePaymentStatus(p.id, 'rejected')}
+                                    onClick={() => handleUpdatePaymentStatus(p, 'rejected')}
                                     className="flex-1 py-2 px-3 text-xs font-semibold rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-200 disabled:opacity-50"
                                   >
                                     Reject
@@ -1440,7 +1531,7 @@ export default function AdminDashboardPage() {
         aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-2.5 inset-x-2.5 z-40 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 shadow-2xl px-1 py-1.5"
       >
-        <div className="grid grid-cols-6 gap-0.5">
+        <div className="grid grid-cols-7 gap-0.5">
           {navItems.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
