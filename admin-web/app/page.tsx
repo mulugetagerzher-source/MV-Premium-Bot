@@ -140,7 +140,9 @@ function AdminDashboardWorkspace() {
       if (usersRes.data) setUsers(usersRes.data as User[]);
       if (paymentsRes.data) {
         setPayments(
-          ((paymentsRes.data || []) as Payment[]).filter((p) => p.status !== 'system')
+          ((paymentsRes.data || []) as Payment[]).filter(
+            (p) => (p.status as string) !== 'system'
+          )
         );
       }
     } catch (err) {
