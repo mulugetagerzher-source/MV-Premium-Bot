@@ -167,20 +167,18 @@ def _find_cbe_url_in_text(text: str) -> str | None:
 
 def extract_cbe_tid(user_input: str) -> str | None:
     """ተጠቃሚው ከላከው ጽሁፍ (SMS/paste/QR content) ውስጥ የምናገኘውን ጠቃሚ ነገር ይመልሳል፦
-      1. ባዶ TID (FT + 10 ቁምፊዎች) ቢገኝ → ያንኑ ይመልሳል (ጊዜያዊ display/dedup key
-         ብቻ - ገንዘብ ነክ ማረጋገጫ በዚህ ብቻ አይደረግም)።
-      2. TID ባይገኝም እውነተኛ CBE ደረሰኝ ሊንክ (mbreciept.cbe.com.et ወይም ሌላ
-         *.cbe.com.et ሊንክ) ቢገኝ → ያንን ሊንክ ራሱ ይመልሳል (verify_cbe_payment()
-         ውስጥ ለ render ጥቅም ላይ ይውላል)።
-      3. ምንም ካልተገኘ → None (ራስ-ሰር ማረጋገጥ አይቻልም ማለት ነው)።
+      1. እውነተኛ CBE ደረሰኝ ሊንክ (mbreciept.cbe.com.et ወይም ሌላ *.cbe.com.et ሊንክ)
+         ቅድሚያ ይሰጠዋል — verify_cbe_payment() ገጹን ራንደር ለማድረግ ሊንኩን ስለሚፈልግ።
+      2. ሊንክ ካልተገኘ ባዶ TID (FT + 10 ቁምፊዎች) → ይመልሳል።
+      3. ምንም ካልተገኘ → None።
     """
     s = (user_input or "").strip()
     if not s:
         return None
-    tid = _find_tid_in_text(s)
-    if tid:
-        return tid
-    return _find_cbe_url_in_text(s)
+    url = _find_cbe_url_in_text(s)
+    if url:
+        return url
+    return _find_tid_in_text(s)
 
 
 def extract_cbe_tid_from_image(image_bytes: bytes) -> str | None:
@@ -216,10 +214,10 @@ def extract_cbe_tid_from_image(image_bytes: bytes) -> str | None:
 
         for variant, cfg in ((gray, "--psm 6"), (img, "--psm 11")):
             text = pytesseract.image_to_string(variant, config=cfg)
-            found = _find_tid_in_text(text)
+            found = _find_cbe_url_in_text(text)
             if found:
                 return found
-            found = _find_cbe_url_in_text(text)
+            found = _find_tid_in_text(text)
             if found:
                 return found
     except Exception as e:
@@ -242,10 +240,10 @@ def extract_cbe_tid_from_pdf(pdf_bytes: bytes) -> str | None:
     try:
         with pdfplumber.open(tmp.name) as pdf:
             full = "\n".join((p.extract_text() or "") for p in pdf.pages)
-        tid = _find_tid_in_text(full)
-        if tid:
-            return tid
-        return _find_cbe_url_in_text(full)
+        url = _find_cbe_url_in_text(full)
+        if url:
+            return url
+        return _find_tid_in_text(full)
     except Exception as e:
         logger.warning(f"extract_cbe_tid_from_pdf failed: {e}")
         return None

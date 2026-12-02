@@ -13,9 +13,10 @@ export const BOT_CONFIG = {
   // Banking & Payment Details
   accountName: process.env.ACCOUNT_NAME || "Wonde Gibo Ado, Mulugeta Gebregzabher Gebrekrstos",
   telebirrNumber: process.env.TELEBIRR_NUMBER || "0931069974",
-  cbeAccount: process.env.CBE_ACCOUNT || "1000726335277",
+  cbeAccount: process.env.CBE_ACCOUNT || "1000306683954",
   abyssiniaAccount: process.env.ABYSSINIA_ACCOUNT || "75659105",
   awashAccount: process.env.AWASH_ACCOUNT || "01320557843000",
+  paymentTolerance: Number(process.env.PAYMENT_TOLERANCE || "10"),
   
   // Support & VIP link
   supportContact: process.env.SUPPORT_CONTACT || "@wolde_28",

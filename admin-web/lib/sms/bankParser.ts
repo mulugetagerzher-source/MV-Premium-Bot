@@ -1,8 +1,9 @@
 export interface ParsedBankSms {
   isBankSms: boolean;
-  bank: "telebirr" | "boa" | "dashen" | "cbe" | "unknown";
+  bank: "telebirr" | "boa" | "dashen" | "cbe" | "awash" | "unknown";
   direction: "credit" | "debit" | "unknown";
   txnReference: string;
+  receiptUrl?: string;
   amount: number;
   senderName?: string;
   recipientName?: string;
@@ -31,7 +32,7 @@ function parseAmount(val: string): number {
 }
 
 /**
- * Robust multi-bank parser supporting Telebirr, Bank of Abyssinia (BOA), Dashen Bank, and CBE.
+ * Robust multi-bank parser supporting Telebirr, CBE, Bank of Abyssinia (BOA), Awash, and Dashen Bank.
  */
 export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
   const text = cleanText(raw);
@@ -63,85 +64,112 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     lowerSender.includes("telebirr") ||
     lowerSender.includes("127") ||
     lower.includes("telebirr") ||
-    lower.includes("ethio telecom")
+    lower.includes("ethio telecom") ||
+    lower.includes("ethiotelecom.et")
   ) {
     result.bank = "telebirr";
+  } else if (
+    lowerSender.includes("cbe") ||
+    lower.includes("commercial bank of ethiopia") ||
+    lower.includes("cbebirr") ||
+    lower.includes("cbe birr") ||
+    lower.includes("cbe.com.et")
+  ) {
+    result.bank = "cbe";
   } else if (
     lowerSender.includes("boa") ||
     lowerSender.includes("abyssinia") ||
     lower.includes("abyssinia") ||
-    lower.includes("boa")
+    lower.includes("bankofabyssinia.com")
   ) {
     result.bank = "boa";
   } else if (
+    lowerSender.includes("awash") ||
+    lower.includes("awashpay") ||
+    lower.includes("awashbank.com")
+  ) {
+    result.bank = "awash";
+  } else if (
     lowerSender.includes("dashen") ||
-    lowerSender.includes("db") ||
     lower.includes("dashen") ||
     lower.includes("db super app") ||
     lower.includes("db superapp") ||
     lower.includes("dbsuperapp")
   ) {
     result.bank = "dashen";
-  } else if (
-    lowerSender.includes("cbe") ||
-    lower.includes("commercial bank of ethiopia") ||
-    lower.includes("cbebirr") ||
-    lower.includes("cbe birr")
-  ) {
-    result.bank = "cbe";
   }
 
-  // 2. Extract Transaction Reference
-  // 2a. Telebirr receipt URL: https://transactioninfo.ethiotelecom.et/receipt/DIS489S2JI or DIT...
+  // 2. Extract Receipt URLs & Transaction References
+  const cbeUrlMatch = text.match(
+    /(https?:\/\/[^\s<>()]*cbe\.com\.et[^\s<>()]*)/i
+  );
+  const awashUrlMatch = text.match(
+    /(https?:\/\/[^\s<>()]*awashbank\.com[^\s<>()]*)/i
+  );
   const receiptUrlMatch = text.match(
-    /(?:transactioninfo\.ethiotelecom\.et\/receipt\/|ethiotelecom\.et\/receipt\/)([A-Za-z0-9_-]{6,30})/i
+    /(https?:\/\/[^\s<>()]*(?:transactioninfo\.ethiotelecom\.et|ethiotelecom\.et)\/receipt\/([A-Za-z0-9_-]{6,30})[^\s<>()]*)/i
   );
-
-  // 2b. Bank of Abyssinia slip URL: https://cs.bankofabyssinia.com/slip/?trx=FT26257R7FMQ68558
   const boaSlipMatch = text.match(
-    /(?:bankofabyssinia\.com\/slip\/\?trx=)([A-Za-z0-9_-]{6,30})/i
+    /(https?:\/\/[^\s<>()]*bankofabyssinia\.com\/slip\/\?trx=([A-Za-z0-9_-]{6,30})[^\s<>()]*)/i
   );
 
-  // 2c. Telebirr / General: "Your transaction number is DIS489S2JI" or "DIT58WD42L"
+  if (cbeUrlMatch) {
+    result.receiptUrl = cbeUrlMatch[1].replace(/[.,;:!?)\]}'"]+$/, "");
+    if (result.bank === "unknown") result.bank = "cbe";
+  } else if (awashUrlMatch) {
+    result.receiptUrl = awashUrlMatch[1].replace(/[.,;:!?)\]}'"]+$/, "");
+    if (result.bank === "unknown") result.bank = "awash";
+  } else if (receiptUrlMatch) {
+    result.receiptUrl = receiptUrlMatch[1].replace(/[.,;:!?)\]}'"]+$/, "");
+    if (result.bank === "unknown") result.bank = "telebirr";
+  } else if (boaSlipMatch) {
+    result.receiptUrl = boaSlipMatch[1].replace(/[.,;:!?)\]}'"]+$/, "");
+    if (result.bank === "unknown") result.bank = "boa";
+  }
+
+  // Extract explicit Transaction Reference ID
   const telebirrRefMatch = text.match(
     /(?:(?:your\s+)?transaction\s*(?:number|id|no\.?|code)|txn\s*(?:id|ref|no\.?)|(?:የግብይት|የትራንዛክሽን)\s*(?:ቁጥር|መለያ)(?:ዎ)?)\s*(?:is|:|：|-)?\s*([A-Za-z0-9_-]{6,30})/i
   );
-
-  // 2d. Bank of Abyssinia / Dashen / CBE: "Txn Ref: FT24098...", "Ref No: ...", "Ref is: ...", "Receipt No: ..."
   const bankRefMatch = text.match(
     /(?:txn\s*ref\b|reference\b(?:\s*no\.?|\s*number)?|ref\b(?:\s*no\.?|\s*number)?|receipt\s*no\.?)\s*(?:is|:|：|-)?\s*([A-Za-z0-9_-]{6,30})/i
   );
-
-  // 2e. Standalone FT reference (e.g. FT24098ABC or FT24...)
   const ftRefMatch = text.match(/\b(FT[0-9A-Za-z]{8,24})\b/);
+  const telebirrCodeMatch = text.match(/\b([BCDE][A-Z0-9]{7,15})\b/);
 
-  // 2f. Standalone Telebirr reference (e.g. DJ34DYMMFS, DIS489S2JI, DIT58WD42L, DI8192019)
-  const telebirrStandaloneMatch = text.match(/\b(D[A-Za-z0-9]{7,15})\b/);
-
-  if (receiptUrlMatch && receiptUrlMatch[1]) {
-    result.txnReference = receiptUrlMatch[1].trim();
-  } else if (boaSlipMatch && boaSlipMatch[1]) {
-    result.txnReference = boaSlipMatch[1].trim();
+  if (receiptUrlMatch && receiptUrlMatch[2]) {
+    result.txnReference = receiptUrlMatch[2].trim();
+  } else if (boaSlipMatch && boaSlipMatch[2]) {
+    result.txnReference = boaSlipMatch[2].trim();
+  } else if (ftRefMatch && ftRefMatch[1]) {
+    result.txnReference = ftRefMatch[1].trim();
   } else if (telebirrRefMatch && telebirrRefMatch[1]) {
     result.txnReference = telebirrRefMatch[1].trim();
   } else if (bankRefMatch && bankRefMatch[1]) {
     result.txnReference = bankRefMatch[1].trim();
-  } else if (ftRefMatch && ftRefMatch[1]) {
-    result.txnReference = ftRefMatch[1].trim();
-  } else if (telebirrStandaloneMatch && telebirrStandaloneMatch[1]) {
-    result.txnReference = telebirrStandaloneMatch[1].trim();
+  } else if (cbeUrlMatch && result.receiptUrl) {
+    // Extract token from https://mbreciept.cbe.com.et/v2-AbcXyz or ?id=...
+    const idParam = result.receiptUrl.match(/[?&]id=([A-Za-z0-9_-]{6,40})/i);
+    const pathSlug = result.receiptUrl.match(/cbe\.com\.et\/(?:receipt\/)?([A-Za-z0-9_-]{6,40})/i);
+    result.txnReference = (idParam?.[1] || pathSlug?.[1] || "").trim();
+  } else if (awashUrlMatch && result.receiptUrl) {
+    const awSlug = result.receiptUrl.match(/awashbank\.com(?::\d+)?\/[-]?([A-Za-z0-9_-]{6,40})/i);
+    result.txnReference = (awSlug?.[1] || "").trim();
+  } else if (telebirrCodeMatch && telebirrCodeMatch[1] && /[0-9]/.test(telebirrCodeMatch[1])) {
+    result.txnReference = telebirrCodeMatch[1].trim();
   }
 
-
-  // Sanity check: ensure reference is not a common English stopword (e.g. "erence", "reference")
+  // Sanity check: ensure reference is not a common English stopword
   if (
     result.txnReference &&
-    /^(?:erence|reference|number|amount|birr|etb|is|the|your|from|to|click)$/i.test(result.txnReference)
+    /^(?:erence|reference|number|amount|birr|etb|is|the|your|from|to|click|https|mbreciept|mbreceipt)$/i.test(
+      result.txnReference
+    )
   ) {
     result.txnReference = "";
   }
 
-  // If no label found but user pasted a clean 8-24 alphanumeric reference code (e.g. CC123456789 or 1028374829)
+  // If no label found but user pasted a clean 8-24 alphanumeric reference code
   if (!result.txnReference) {
     const standaloneMatch = text.match(/^[A-Za-z0-9_-]{8,24}$/);
     if (standaloneMatch) {
@@ -149,9 +177,9 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     }
   }
 
-  // Infer bank from reference prefix if still unknown
+  // Infer bank from reference prefix ONLY if bank is still unknown
   if (result.bank === "unknown" && result.txnReference) {
-    if (/^(?:DIS|DIT)/i.test(result.txnReference)) {
+    if (/^(?:DIS|DIT|CD|DJ|DI)/i.test(result.txnReference)) {
       result.bank = "telebirr";
     } else if (/^FT/i.test(result.txnReference)) {
       result.bank = "boa";
@@ -161,9 +189,8 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
   }
 
   // 3. Extract Amount
-  // Matches "400.00 ETB", "ETB 400.00", "credited with ETB 400.00", "transferred 400 ETB", "400 Birr"
   const amountPatterns = [
-    /(?:received|transferred|credited\s*with|credited|deposited|amount|paid|ለማስተላለፍ|ገቢ\s*ተደርጓል)\s*(?:ETB|Birr)?\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:ETB|Birr)?/i,
+    /(?:received|transferred|credited\s*with|debited\s*with|credited|debited|deposited|amount|paid|ለማስተላለፍ|ገቢ\s*ተደርጓል)\s*(?:ETB|Birr)?\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:ETB|Birr)?/i,
     /(?:ETB|Birr)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i,
     /([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:ETB|Birr)\b/i,
   ];
@@ -180,7 +207,6 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
   }
 
   // 4. Extract Sender / Payer Name if available
-  // e.g. "from NAHOM MEKUANINT" or "from ABEBE K."
   const senderMatch = text.match(
     /(?:from|በ\s*|ከ)\s+([A-Za-z\u1200-\u137F\s.]+?)(?:\s*\(\d+\)|\.|\s+Transaction|\s+Txn|\s+on\s+\d|\s+Your|\s+Current)/i
   );
@@ -189,7 +215,6 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
   }
 
   // 5. Extract Recipient Name if available
-  // e.g. "transferred ... to NAHOM MEKUANINT (2519...)"
   const recipientMatch = text.match(
     /(?:to|ለ)\s+([A-Za-z\u1200-\u137F\s.]+?)(?:\s*\([0-9*]+\)|\s*\(\d+\)|\.|\s+Transaction|\s+Txn|\s+on\s+\d|\s+Your)/i
   );
@@ -200,8 +225,10 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     }
   }
 
-  // 5b. Extract Account / Phone Number if present in parentheses or labeled
-  const accMatch = text.match(/\(([0-9*]{8,18})\)/) || text.match(/(?:account|acc\.?|phone|no\.?)\s*(?:is|:|：|-)?\s*([0-9*]{8,18})/i);
+  // 5b. Extract Account / Phone Number if present
+  const accMatch =
+    text.match(/\(([0-9*]{8,18})\)/) ||
+    text.match(/(?:account|acc\.?|phone|no\.?)\s*(?:is|:|：|-)?\s*([0-9*]{8,18})/i);
   if (accMatch && accMatch[1]) {
     result.account = accMatch[1].trim();
   }
@@ -212,6 +239,7 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     /debited with/i.test(text) ||
     /was debited/i.test(text) ||
     /is debited/i.test(text) ||
+    /has been debited/i.test(text) ||
     /you have paid/i.test(text) ||
     /bought airtime/i.test(text) ||
     /service fee/i.test(text) ||
@@ -223,6 +251,7 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     /credited with/i.test(text) ||
     /was credited/i.test(text) ||
     /is credited/i.test(text) ||
+    /has been credited/i.test(text) ||
     /deposited/i.test(text) ||
     /(?:ገቢ\s*ሆኗል|ገቢ\s*ተደርጓል|ተቀብለዋል)/i.test(text);
 
@@ -234,6 +263,7 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     if (
       /you have transferred/i.test(text) ||
       /debited with/i.test(text) ||
+      /has been debited/i.test(text) ||
       /is debited/i.test(text) ||
       /was debited/i.test(text)
     ) {
@@ -245,8 +275,7 @@ export function parseBankSms(raw: string, fromSender = ""): ParsedBankSms {
     result.direction = "unknown";
   }
 
-  // Determine if this is a legitimate bank payment notification
-  if (result.txnReference && (result.amount > 0 || result.bank !== "unknown")) {
+  if ((result.txnReference || result.receiptUrl) && (result.amount > 0 || result.bank !== "unknown")) {
     result.isBankSms = true;
   }
 

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import zlib from "zlib";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 import { createSupabaseAdmin } from "@/lib/supabase";
 import { BOT_CONFIG, isAdminUser } from "@/lib/config";
 import {
   sendMessage,
   editMessageText,
+  deleteMessage,
   answerCallbackQuery,
   getFile,
   banChatMember,
@@ -13,9 +16,50 @@ import {
   approveChatJoinRequest,
   declineChatJoinRequest,
 } from "@/lib/telegram/bot";
-import { verifyPayment } from "@/lib/payments/receiptVerifier";
+import { verifyPayment, verifyRecipientMatchesConfig } from "@/lib/payments/receiptVerifier";
 import { parseBankSms } from "@/lib/sms/bankParser";
 import { e, e_id } from "@/lib/telegram/emoji";
+
+function extractVerificationTargetFromPdf(pdfBuf: Buffer): string | null {
+  const chunks: string[] = [pdfBuf.toString("latin1")];
+  const raw = chunks[0];
+  let idx = 0;
+  let streamsChecked = 0;
+  while (streamsChecked < 20) {
+    const sPos = raw.indexOf("stream", idx);
+    if (sPos === -1) break;
+    const ePos = raw.indexOf("endstream", sPos + 6);
+    if (ePos === -1) break;
+    let start = sPos + 6;
+    if (raw[start] === "\r" && raw[start + 1] === "\n") start += 2;
+    else if (raw[start] === "\n" || raw[start] === "\r") start += 1;
+    const slice = pdfBuf.subarray(start, ePos);
+    try {
+      const inflated = zlib.inflateSync(slice);
+      chunks.push(inflated.toString("latin1"));
+    } catch {
+      // Not a zlib stream
+    }
+    idx = ePos + 9;
+    streamsChecked++;
+  }
+
+  const combined = chunks.join("\n");
+  const urlMatch = combined.match(
+    /(https?:\/\/[^\s<>()"']*(?:cbe\.com\.et|ethiotelecom\.et|bankofabyssinia\.com|awashbank\.com)[^\s<>()"']*)/i
+  );
+  if (urlMatch?.[1]) return urlMatch[1];
+
+  const ftMatch = combined.match(/\b(FT[A-Z0-9]{10})\b/);
+  if (ftMatch?.[1]) return ftMatch[1];
+
+  const teleMatch = combined.match(/\b([BCDE][A-Z0-9]{9,14})\b/);
+  if (teleMatch?.[1]) return teleMatch[1];
+
+  return null;
+}
+
+const pendingUserPackage = new Map<number, string>();
 
 // Helper to calculate expiry date based on package or amount
 function calculateExpiry(days: number): string {
@@ -171,11 +215,8 @@ export async function POST(req: NextRequest) {
           userRow.phone !== "Not shared"
         );
 
-        // Record chosen package for user
-        await supabase.from("users").upsert({
-          user_id: userId,
-          package: pkgKey,
-        }, { onConflict: "user_id" });
+        // Remember selected package in memory (users table does not require a package column)
+        pendingUserPackage.set(userId, pkgKey);
 
         if (!hasPhone) {
           // Ask user to share their phone number
@@ -491,7 +532,7 @@ export async function POST(req: NextRequest) {
           .select()
           .single();
 
-        const selectedPkg = userRow?.package || "1month";
+        const selectedPkg = pendingUserPackage.get(userId) || "1month";
 
         await sendMessage(
           chatId,
@@ -540,7 +581,7 @@ export async function POST(req: NextRequest) {
           .select()
           .single();
 
-        const selectedPkg = userRow?.package || "1month";
+        const selectedPkg = pendingUserPackage.get(userId) || "1month";
 
         await sendMessage(
           chatId,
@@ -575,11 +616,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true });
       }
 
-      // Receipt Verification Trigger: (Photo OR Text matching Transaction ID / SMS / Link)
+      // Receipt Verification Trigger: (Photo, Document/PDF, or Text matching TID / SMS / Link)
       let verifyInput: Buffer | string | null = null;
 
       if (msg.photo && msg.photo.length > 0) {
-        // User sent a photo (receipt screenshot)
         const highestPhoto = msg.photo[msg.photo.length - 1];
         const fileInfo = await getFile(highestPhoto.file_id, token);
         if (fileInfo?.ok && fileInfo?.result?.file_path) {
@@ -590,13 +630,39 @@ export async function POST(req: NextRequest) {
             verifyInput = Buffer.from(arrayBuf);
           }
         }
+      } else if (msg.document) {
+        const doc = msg.document;
+        const mime = (doc.mime_type || "").toLowerCase();
+        const fileName = (doc.file_name || "").toLowerCase();
+        const fileInfo = await getFile(doc.file_id, token);
+        if (fileInfo?.ok && fileInfo?.result?.file_path) {
+          const downloadUrl = `https://api.telegram.org/file/bot${token}/${fileInfo.result.file_path}`;
+          const res = await fetch(downloadUrl);
+          if (res.ok) {
+            const docBuf = Buffer.from(await res.arrayBuffer());
+            if (mime.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(fileName)) {
+              verifyInput = docBuf;
+            } else if (mime.includes("pdf") || fileName.endsWith(".pdf")) {
+              const pdfTarget = extractVerificationTargetFromPdf(docBuf);
+              if (pdfTarget) {
+                verifyInput = pdfTarget;
+              } else {
+                await sendMessage(
+                  chatId,
+                  `${e("error")} ከ PDF ፋይሉ ላይ የክፍያ ሊንክ ወይም ቁጥር ማንበብ አልተቻለም። እባክዎ የደረሰኙን ሊንክ ወይም screenshot ይላኩ።`,
+                  { parse_mode: "HTML", botToken: token }
+                );
+                return NextResponse.json({ ok: true });
+              }
+            }
+          }
+        }
       } else if (text && text.length >= 6) {
         // User sent a text (TID, bank SMS, or URL)
         verifyInput = text;
       }
 
       if (verifyInput) {
-        // Processing message with premium emojis
         const procMsg = await sendMessage(
           chatId,
           `${e("processing")} ደረሰኙን በማረጋገጥ ላይ ነኝ ${e("black_circle")}`,
@@ -605,25 +671,63 @@ export async function POST(req: NextRequest) {
 
         let verification = await verifyPayment(verifyInput);
 
-        // If not verified via URL/QR, check if it's a Bank SMS paste
+        // If not verified directly via URL/QR, check if it's a full Bank SMS paste
         if (!verification.verified && typeof verifyInput === "string") {
           const parsedSms = parseBankSms(verifyInput);
-          if (parsedSms.isBankSms && parsedSms.txnReference) {
-            // Re-verify using the extracted transaction reference
-            verification = await verifyPayment(parsedSms.txnReference);
+          if (parsedSms.isBankSms && (parsedSms.receiptUrl || parsedSms.txnReference)) {
+            const smsTarget = parsedSms.receiptUrl || parsedSms.txnReference;
+            verification = await verifyPayment(smsTarget);
+
             if (!verification.verified && parsedSms.amount >= 300) {
-              // Valid bank SMS format
-              verification = {
-                verified: true,
-                bank: parsedSms.bank as any,
-                txnReference: parsedSms.txnReference,
-                amount: parsedSms.amount,
-                currency: "ETB",
-                senderName: parsedSms.senderName || parsedSms.account || undefined,
-                senderAccount: parsedSms.account,
-                status: "SUCCESS",
-              };
+              if (parsedSms.direction === "credit") {
+                verification = {
+                  verified: false,
+                  bank: parsedSms.bank as any,
+                  txnReference: parsedSms.txnReference || smsTarget,
+                  amount: parsedSms.amount,
+                  currency: "ETB",
+                  status: "FAILED",
+                  error: "❌ የገቢ (Credit) SMS አይደለም — እባክዎ ክፍያ የከፈሉበትን የወጪ (Debit) SMS ይላኩ።",
+                };
+              } else {
+                verification = {
+                  verified: true,
+                  bank: parsedSms.bank as any,
+                  txnReference: (parsedSms.txnReference || smsTarget).toUpperCase(),
+                  amount: parsedSms.amount,
+                  currency: "ETB",
+                  senderName: parsedSms.senderName || parsedSms.account || undefined,
+                  senderAccount: parsedSms.account,
+                  recipientName: parsedSms.recipientName,
+                  status: "SUCCESS",
+                };
+              }
             }
+          }
+        }
+
+        // Clean up "Verifying..." message
+        if (procMsg?.ok && procMsg?.result?.message_id) {
+          deleteMessage(chatId, procMsg.result.message_id, token).catch(() => {});
+        }
+
+        // Validate recipient & minimum amount on verified result
+        if (verification.verified) {
+          const recipientCheck = verifyRecipientMatchesConfig(verification);
+          if (!recipientCheck.ok) {
+            verification = {
+              ...verification,
+              verified: false,
+              status: "FAILED",
+              error: recipientCheck.reason,
+            };
+          } else if ((verification.amount || 0) < 300) {
+            verification = {
+              ...verification,
+              verified: false,
+              status: "FAILED",
+              error: `❌ የከፈሉት ${verification.amount} ብር ከዝቅተኛው የ 1 ወር ጥቅል (300 ብር) ያነሰ ነው።`,
+            };
           }
         }
 
@@ -661,8 +765,6 @@ export async function POST(req: NextRequest) {
               ? userProfile.phone
               : (verification.senderPhone || "None");
 
-          // Payer name strictly from bank receipt / sender account.
-          // If the bank portal does not expose the name, fallback to real customer name.
           const payerName =
             verification.senderName?.trim() ||
             verification.senderAccount?.trim() ||
@@ -671,7 +773,7 @@ export async function POST(req: NextRequest) {
           const bankName = verification.bank.toUpperCase();
 
           // Save payment to Supabase
-          await supabase.from("payments").insert({
+          const { error: payInsertErr } = await supabase.from("payments").insert({
             user_id: userId,
             payer_name: payerName,
             phone: finalPhone,
@@ -681,16 +783,45 @@ export async function POST(req: NextRequest) {
             status: "approved",
           });
 
-          // 3. Activate VIP Subscription in Supabase
+          if (payInsertErr) {
+            console.error("Payment insert error:", payInsertErr);
+            if (payInsertErr.code === "23505") {
+              await sendMessage(
+                chatId,
+                `${e("error")} <b>ትራንዛክሽን ቁጥሩ አስቀድሞ ጥቅም ላይ ውሏል!</b>`,
+                { parse_mode: "HTML", botToken: token }
+              );
+              return NextResponse.json({ ok: true });
+            }
+          }
+
+          // 3. Activate VIP Subscription in Supabase (strictly using schema columns)
+          const nowIso = new Date().toISOString();
           const expiryDate = calculateExpiry(pkg.days);
-          await supabase.from("users").upsert({
-            user_id: userId,
-            full_name: fullName,
-            username: username,
-            is_vip: 1,
-            package: pkg.key,
-            expiry_date: expiryDate,
-          });
+          const { error: vipErr } = await supabase.from("users").upsert(
+            {
+              user_id: userId,
+              full_name: fullName,
+              username: username,
+              is_vip: 1,
+              start_date: nowIso,
+              expiry_date: expiryDate,
+              updated_at: nowIso,
+            },
+            { onConflict: "user_id" }
+          );
+
+          if (vipErr) {
+            console.error("VIP activation upsert error:", vipErr);
+          }
+
+          // Unban from all VIP channels in batches so previously expired users can rejoin
+          for (let i = 0; i < BOT_CONFIG.channels.length; i += 15) {
+            const batch = BOT_CONFIG.channels.slice(i, i + 15);
+            await Promise.all(
+              batch.map((chId) => unbanChatMember(chId, userId, token).catch(() => {}))
+            );
+          }
 
           // 4. Send Success and VIP Link with authentic premium emojis
           const methodIcon =
