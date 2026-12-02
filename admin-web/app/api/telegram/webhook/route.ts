@@ -102,6 +102,49 @@ async function unbanFromAllVipChannels(userId: number, token: string) {
   }
 }
 
+const warnedNonVipUsers = new Set<number>();
+
+async function tryClaimNonVipWarning(
+  supabase: ReturnType<typeof createSupabaseAdmin>,
+  userId: number
+): Promise<boolean> {
+  if (warnedNonVipUsers.has(userId)) {
+    return false;
+  }
+  warnedNonVipUsers.add(userId);
+  if (warnedNonVipUsers.size > 5000) {
+    warnedNonVipUsers.clear();
+  }
+
+  try {
+    const { error } = await supabase.from("payments").insert({
+      user_id: null,
+      payer_name: "SYSTEM_GUARD_WARN",
+      phone: String(userId),
+      transaction_id: `GUARD_WARN_${userId}`,
+      amount: 0,
+      bank: "SYSTEM",
+      status: "system",
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+async function clearNonVipWarning(
+  supabase: ReturnType<typeof createSupabaseAdmin>,
+  userId: number
+) {
+  warnedNonVipUsers.delete(userId);
+  try {
+    await supabase
+      .from("payments")
+      .delete()
+      .eq("transaction_id", `GUARD_WARN_${userId}`);
+  } catch {}
+}
+
 async function sendVipStatusMessage(
   supabase: ReturnType<typeof createSupabaseAdmin>,
   chatId: number | string,
@@ -117,7 +160,6 @@ async function sendVipStatusMessage(
         reply_markup: {
           inline_keyboard: [
             [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
-            [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
           ],
         },
         botToken: token,
@@ -159,7 +201,6 @@ async function sendVipStatusMessage(
         reply_markup: {
           inline_keyboard: [
             [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
-            [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
             [{ text: "➕ ጊዜ ማራዘም (Renew VIP)", callback_data: "buy_vip" }],
           ],
         },
@@ -353,13 +394,12 @@ export async function POST(req: NextRequest) {
             chatId,
             messageId,
             `${e("star")} <b>የVIP አባልነትዎ ንቁ (Active) ነው!</b>\n\n` +
-            `ቻናሎቹን ለመቀላቀል ከታች ካሉት አማራጮች አንዱን ይጠቀሙ (Folder ሊንኩ ካልከፈተ <b>"📋 በቀጥታ ሊንኮች ግባ"</b> የሚለውን ይጫኑ)፦`,
+            `ቻናሎቹን ለመቀላቀል ከታች ያለውን በተን ይጠቀሙ፦`,
             {
               parse_mode: "HTML",
               reply_markup: {
                 inline_keyboard: [
                   [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
-                  [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
                   [{ text: "💳 አዲስ ጥቅል / Deposit", callback_data: "make_deposit", icon_custom_emoji_id: e_id("wallet") }],
                   [{ text: "Cancel Order", callback_data: "cancel_order", icon_custom_emoji_id: e_id("cancel") }],
                 ],
@@ -831,6 +871,7 @@ export async function POST(req: NextRequest) {
         }
 
         await unbanFromAllVipChannels(targetUserId, token);
+        await clearNonVipWarning(supabase, targetUserId);
 
         const expFormatted = new Date(expiryDate).toLocaleDateString("en-GB", {
           year: "numeric",
@@ -858,7 +899,6 @@ export async function POST(req: NextRequest) {
             reply_markup: {
               inline_keyboard: [
                 [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
-                [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
                 [{ text: "📅 የVIP ጊዜዬ", callback_data: "my_status" }],
               ],
             },
@@ -949,19 +989,22 @@ export async function POST(req: NextRequest) {
             await banChatMember(channelId, userId, token).catch(() => {});
             console.log(`Banned non-VIP user ${userId} from channel ${channelId}`);
 
-            // Best-effort DM notice (only works if user started the bot)
-            await sendMessage(
-              userId,
-              `⚠️ <b>ያለ ክፍያ ወደ VIP ቻናል መግባት አይቻልም!</b>\n\n` +
-              `ቻናሎቹን ለመቀላቀል /start ብለው የቪአይፒ ክፍያ ይፈጽሙ።`,
-              {
-                parse_mode: "HTML",
-                reply_markup: {
-                  inline_keyboard: [[{ text: "💳 VIP ለመቀላቀል / Deposit", callback_data: "buy_vip" }]],
-                },
-                botToken: token,
-              }
-            ).catch(() => {});
+            // Atomic lock ensures only ONE DM warning is sent even when 49 addlist channels trigger concurrently
+            const shouldWarn = await tryClaimNonVipWarning(supabase, userId);
+            if (shouldWarn) {
+              await sendMessage(
+                userId,
+                `⚠️ <b>ያለ ክፍያ ወደ VIP ቻናል መግባት አይቻልም!</b>\n\n` +
+                `ቻናሎቹን ለመቀላቀል /start ብለው የቪአይፒ ክፍያ ይፈጽሙ።`,
+                {
+                  parse_mode: "HTML",
+                  reply_markup: {
+                    inline_keyboard: [[{ text: "💳 VIP ለመቀላቀል / Deposit", callback_data: "buy_vip" }]],
+                  },
+                  botToken: token,
+                }
+              ).catch(() => {});
+            }
           }
         }
       }
@@ -1088,7 +1131,6 @@ export async function POST(req: NextRequest) {
               reply_markup: {
                 inline_keyboard: [
                   [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
-                  [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
                 ],
               },
               botToken: token,
@@ -1422,6 +1464,7 @@ export async function POST(req: NextRequest) {
 
           // Unban from all VIP channels in batches so previously expired users can rejoin
           await unbanFromAllVipChannels(userId, token);
+          await clearNonVipWarning(supabase, userId);
 
           // 4. Send Success and VIP Link with authentic premium emojis
           const methodIcon =
@@ -1452,7 +1495,7 @@ export async function POST(req: NextRequest) {
             botToken: token,
           });
 
-          // 2. Send success message with the INLINE button below it (+ direct channel links fallback)
+          // 2. Send success message with the INLINE button below it
           const vipMsgRes = await sendMessage(chatId, successMsg, {
             parse_mode: "HTML",
             protect_content: true,
@@ -1463,12 +1506,6 @@ export async function POST(req: NextRequest) {
                     text: "🚪 VIP ቻናሉን ለመቀላቀል",
                     url: BOT_CONFIG.vipLink,
                     icon_custom_emoji_id: e_id("vip_door"),
-                  },
-                ],
-                [
-                  {
-                    text: "📋 በቀጥታ ሊንኮች ግባ (Channels)",
-                    callback_data: "get_channel_links",
                   },
                 ],
               ],
@@ -1482,7 +1519,6 @@ export async function POST(req: NextRequest) {
               reply_markup: {
                 inline_keyboard: [
                   [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink }],
-                  [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
                 ],
               },
               botToken: token,

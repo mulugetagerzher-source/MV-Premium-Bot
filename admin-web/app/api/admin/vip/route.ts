@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BOT_CONFIG, isAdminUser } from "@/lib/config";
 import { isAuthorizedAdminRequest } from "@/lib/adminAuth";
+import { createSupabaseAdmin } from "@/lib/supabase";
 import { banChatMember, sendMessage, unbanChatMember } from "@/lib/telegram/bot";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (action === "grant") {
+      const supabase = createSupabaseAdmin();
+      await supabase
+        .from("payments")
+        .delete()
+        .eq("transaction_id", `GUARD_WARN_${userId}`);
+    }
+
     if (action === "grant" && notifyUser) {
       await sendMessage(
         userId,
@@ -52,7 +61,6 @@ export async function POST(req: NextRequest) {
           reply_markup: {
             inline_keyboard: [
               [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink }],
-              [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
             ],
           },
           botToken: token,
