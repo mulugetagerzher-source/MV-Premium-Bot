@@ -818,7 +818,7 @@ function AdminDashboardWorkspace() {
                   className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-amber-300 transition"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Password</span>
+                  <span className="hidden sm:inline">Change Password</span>
                 </button>
                 <button
                   type="button"
@@ -999,6 +999,25 @@ function AdminDashboardWorkspace() {
                   </button>
                 );
               })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 md:hidden">
+              <button
+                type="button"
+                onClick={openPasswordModal}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl wonde-glass border border-amber-500/25 text-amber-300 text-xs font-bold transition hover:bg-amber-500/15"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Change Password</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl wonde-glass border border-rose-500/25 text-rose-300 text-xs font-bold transition hover:bg-rose-500/15"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Lock / Sign Out</span>
+              </button>
             </div>
           </div>
 
