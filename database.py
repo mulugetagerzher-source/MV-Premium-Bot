@@ -415,7 +415,7 @@ async def get_all_payments_and_total() -> Tuple[List[Dict[str, Any]], float]:
     if USE_SUPABASE:
         def _sync_payments():
             res = supabase_client.table("payments").select("*").order("id", desc=False).execute()
-            data = res.data or []
+            data = [p for p in (res.data or []) if p.get("status") != "system"]
             total = sum(float(p.get("amount", 0)) for p in data)
             return data, total
         return await asyncio.to_thread(_sync_payments)

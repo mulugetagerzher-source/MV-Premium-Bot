@@ -9,15 +9,20 @@ import {
   Clock,
   CreditCard,
   Crown,
+  Eye,
+  EyeOff,
   Film,
+  KeyRound,
   LogOut,
   Megaphone,
   MessageSquare,
   Radio,
   RefreshCw,
   Search,
+  ShieldCheck,
   Users,
   Wallet,
+  X,
   Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -112,6 +117,13 @@ function AdminDashboardWorkspace() {
   const [isMaximized, setIsMaximized] = useState<boolean>(true);
   const [statusNotice, setStatusNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false);
+  const [currentPassword, setCurrentPassword] = useState<string>('');
+  const [newPassword, setNewPassword] = useState<string>('');
+  const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [showPwdFields, setShowPwdFields] = useState<boolean>(false);
+  const [passwordSaving, setPasswordSaving] = useState<boolean>(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const handleIntroComplete = useCallback(() => {
     setShowIntro(false);
@@ -126,7 +138,11 @@ function AdminDashboardWorkspace() {
       ]);
 
       if (usersRes.data) setUsers(usersRes.data as User[]);
-      if (paymentsRes.data) setPayments(paymentsRes.data as Payment[]);
+      if (paymentsRes.data) {
+        setPayments(
+          ((paymentsRes.data || []) as Payment[]).filter((p) => p.status !== 'system')
+        );
+      }
     } catch (err) {
       console.error('Error fetching data from Supabase:', err);
     } finally {
@@ -262,6 +278,64 @@ function AdminDashboardWorkspace() {
   const handleLogout = async () => {
     await fetch('/api/admin/auth', { method: 'DELETE' }).catch(() => {});
     window.location.reload();
+  };
+
+  const openPasswordModal = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError(null);
+    setShowPwdFields(false);
+    setShowPasswordModal(true);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+
+    if (!currentPassword.trim()) {
+      setPasswordError('እባክዎ የአሁኑን የይለፍ ቃል ያስገቡ።');
+      return;
+    }
+    if (newPassword.trim().length < 4) {
+      setPasswordError('አዲሱ የይለፍ ቃል ቢያንስ 4 ቁምፊዎች መሆን አለበት።');
+      return;
+    }
+    if (newPassword.trim() !== confirmPassword.trim()) {
+      setPasswordError('አዲሱ የይለፍ ቃል እና ማረጋገጫው አይመሳሰሉም።');
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: currentPassword.trim(),
+          newPassword: newPassword.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.ok) {
+        setPasswordError(json?.error || 'ፓስወርዱን መቀየር አልተቻለም።');
+        return;
+      }
+
+      setShowPasswordModal(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setStatusNotice({
+        ok: true,
+        text: '🔐 የአድሚን የይለፍ ቃል (Password/PIN) በተሳካ ሁኔታ ተቀይሯል!',
+      });
+      setTimeout(() => setStatusNotice(null), 5000);
+    } catch {
+      setPasswordError('የኔትወርክ ስህተት — ደግመው ይሞክሩ።');
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   const handleSyncWebhook = async () => {
@@ -655,6 +729,14 @@ function AdminDashboardWorkspace() {
             </button>
             <button
               type="button"
+              onClick={openPasswordModal}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-semibold text-slate-200 transition"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+              <span>Change Password</span>
+            </button>
+            <button
+              type="button"
               onClick={handleLogout}
               className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-semibold text-rose-300 transition"
             >
@@ -728,6 +810,15 @@ function AdminDashboardWorkspace() {
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                   <span className="hidden sm:inline">Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openPasswordModal}
+                  title="Change Admin Password"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-amber-300 transition"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Password</span>
                 </button>
                 <button
                   type="button"
@@ -1525,6 +1616,121 @@ function AdminDashboardWorkspace() {
           </div>
         </div>
       </div>
+
+      {/* Change Password Modal */}
+      {showPasswordModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => !passwordSaving && setShowPasswordModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl wonde-glass p-6 space-y-5 animate-wonde-enter border border-amber-500/30 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center shadow-lg">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-white">
+                    ፓስወርድ መቀየሪያ (Change Password)
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    አዲስ የአድሚን የይለፍ ቃል / PIN ያዘጋጁ
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={passwordSaving}
+                onClick={() => setShowPasswordModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] transition"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Current Password / PIN
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPwdFields ? 'text' : 'password'}
+                    autoFocus
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="የአሁኑ ፓስወርድ..."
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwdFields((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    aria-label={showPwdFields ? 'Hide passwords' : 'Show passwords'}
+                  >
+                    {showPwdFields ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  New Password / PIN
+                </label>
+                <input
+                  type={showPwdFields ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="አዲስ ፓስወርድ (ቢያንስ 4 ቁምፊ)..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Confirm New Password
+                </label>
+                <input
+                  type={showPwdFields ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="አዲሱን ፓስወርድ ደግመው ያስገቡ..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                />
+              </div>
+
+              {passwordError && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 font-medium">
+                  {passwordError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={passwordSaving}
+                  onClick={() => setShowPasswordModal(false)}
+                  className="px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-slate-300 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={passwordSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-lg transition disabled:opacity-50"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{passwordSaving ? 'Saving...' : 'Save Password'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Floating Glass Mobile Bottom Navigation Dock */}
       <nav
