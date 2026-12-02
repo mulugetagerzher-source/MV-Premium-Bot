@@ -1020,7 +1020,7 @@ export async function POST(req: NextRequest) {
           });
 
           // 2. Send success message with the INLINE button below it (+ direct channel links fallback)
-          await sendMessage(chatId, successMsg, {
+          const vipMsgRes = await sendMessage(chatId, successMsg, {
             parse_mode: "HTML",
             protect_content: true,
             reply_markup: {
@@ -1042,6 +1042,19 @@ export async function POST(req: NextRequest) {
             },
             botToken: token,
           });
+          if (!vipMsgRes?.ok) {
+            await sendMessage(chatId, successMsg, {
+              parse_mode: "HTML",
+              protect_content: true,
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink }],
+                  [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
+                ],
+              },
+              botToken: token,
+            });
+          }
 
           // 5. Notify Admins
           for (const adminId of BOT_CONFIG.adminIds) {
