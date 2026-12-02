@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 import { createSupabaseAdmin } from "@/lib/supabase";
 import { BOT_CONFIG } from "@/lib/config";
-import { sendMessage, banChatMember, unbanChatMember } from "@/lib/telegram/bot";
+import { sendMessage, banChatMember } from "@/lib/telegram/bot";
 
 export async function GET() {
   try {
@@ -26,7 +26,16 @@ export async function GET() {
     const deactivations: number[] = [];
 
     for (const u of expiredUsers || []) {
-      // Channel kick disabled as requested by user
+      // Ban expired user from all VIP channels until they renew/pay (unbanned on renewal)
+      for (let i = 0; i < BOT_CONFIG.channels.length; i += 15) {
+        const batch = BOT_CONFIG.channels.slice(i, i + 15);
+        await Promise.all(
+          batch.map(async (chId) => {
+            await banChatMember(chId, u.user_id, BOT_CONFIG.botToken).catch(() => {});
+          })
+        );
+      }
+
       await supabase
         .from("users")
         .update({ is_vip: 0 })

@@ -4,7 +4,7 @@ import zlib from "zlib";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 import { createSupabaseAdmin } from "@/lib/supabase";
-import { BOT_CONFIG, isAdminUser } from "@/lib/config";
+import { BOT_CONFIG, MULE_VIP_CHANNELS, WONDE_VIP_CHANNELS, isAdminUser } from "@/lib/config";
 import {
   sendMessage,
   editMessageText,
@@ -99,6 +99,11 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
+const PROTECTED_CHANNEL_SET = new Set<number>([
+  ...MULE_VIP_CHANNELS,
+  ...WONDE_VIP_CHANNELS,
+]);
+
 async function isVipActiveUser(supabase: ReturnType<typeof createSupabaseAdmin>, userId: number): Promise<boolean> {
   if (isAdminUser(userId)) return true;
 
@@ -108,16 +113,33 @@ async function isVipActiveUser(supabase: ReturnType<typeof createSupabaseAdmin>,
     .eq("user_id", userId)
     .maybeSingle();
 
-  if (dbUser?.is_vip === 1 && (!dbUser.expiry_date || new Date(dbUser.expiry_date).getTime() > Date.now())) {
-    return true;
+  if (dbUser) {
+    if (dbUser.is_vip === 1) {
+      if (!dbUser.expiry_date || new Date(dbUser.expiry_date).getTime() > Date.now()) {
+        return true;
+      }
+      // Subscription expired -> deactivate now
+      await supabase
+        .from("users")
+        .update({ is_vip: 0, updated_at: new Date().toISOString() })
+        .eq("user_id", userId);
+      return false;
+    }
+
+    // Explicitly deactivated/expired user (has expiry_date) must not re-enter via old payments
+    if (dbUser.expiry_date) {
+      return false;
+    }
   }
 
-  // Fallback: check approved payments if users row wasn't updated
+  // Fallback only for newly created rows missing is_vip flag: check recent (30d) approved payment
+  const cutoffIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const { data: paid } = await supabase
     .from("payments")
     .select("id")
     .eq("user_id", userId)
     .eq("status", "approved")
+    .gte("created_at", cutoffIso)
     .limit(1)
     .maybeSingle();
 
@@ -136,7 +158,7 @@ async function generateDirectChannelLinks(userId: number, token: string): Promis
           await unbanChatMember(chId, userId, token).catch(() => {});
           const [chatInfo, inviteRes] = await Promise.all([
             getChat(chId, token).catch(() => null),
-            createChatInviteLink(chId, { member_limit: 1 }, token).catch(() => null),
+            createChatInviteLink(chId, { creates_join_request: true }, token).catch(() => null),
           ]);
 
           const title = chatInfo?.ok && chatInfo?.result?.title
@@ -543,11 +565,30 @@ export async function POST(req: NextRequest) {
           ["left", "kicked"].includes(oldStatus || "") &&
           ["member", "restricted", "administrator"].includes(newStatus || "");
 
-        if (joined) {
-          // Auto-kick disabled as requested by user
-          console.log(`User ${userId} joined channel ${channelId} (auto-kick disabled).`);
+        if (joined && PROTECTED_CHANNEL_SET.has(Number(channelId))) {
+          const isVip = await isVipActiveUser(supabase, userId);
+          if (!isVip) {
+            // Ban non-VIP user so leaked invite/addlist links cannot be reused until they pay
+            await banChatMember(channelId, userId, token).catch(() => {});
+            console.log(`Banned non-VIP user ${userId} from channel ${channelId}`);
+
+            // Best-effort DM notice (only works if user started the bot)
+            await sendMessage(
+              userId,
+              `⚠️ <b>ያለ ክፍያ ወደ VIP ቻናል መግባት አይቻልም!</b>\n\n` +
+              `ቻናሎቹን ለመቀላቀል /start ብለው የቪአይፒ ክፍያ ይፈጽሙ።`,
+              {
+                parse_mode: "HTML",
+                reply_markup: {
+                  inline_keyboard: [[{ text: "💳 VIP ለመቀላቀል / Deposit", callback_data: "buy_vip" }]],
+                },
+                botToken: token,
+              }
+            ).catch(() => {});
+          }
         }
       }
+      return NextResponse.json({ ok: true });
     }
 
     // ─────────────────────────────────────────────────────────────

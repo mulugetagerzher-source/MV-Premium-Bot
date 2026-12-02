@@ -176,6 +176,14 @@ export default function AdminDashboardPage() {
         : { is_vip: 0 };
 
     await supabase.from('users').update(payload).eq('user_id', user.user_id);
+    await fetch('/api/admin/vip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: user.user_id,
+        action: newStatus === 1 ? 'grant' : 'revoke',
+      }),
+    }).catch(() => {});
     await fetchData();
     setActionLoadingId(null);
   };
