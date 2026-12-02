@@ -35,8 +35,19 @@ function extractVerificationTargetFromPdf(pdfBuf: Buffer): string | null {
     else if (raw[start] === "\n" || raw[start] === "\r") start += 1;
     const slice = pdfBuf.subarray(start, ePos);
     try {
-      const inflated = zlib.inflateSync(slice);
-      chunks.push(inflated.toString("latin1"));
+      const inflated = zlib.inflateSync(slice).toString("latin1");
+      chunks.push(inflated);
+      // Also decode hex-encoded PDF text strings (<...>) used by CBE PDFs
+      const hexs = inflated.match(/<([0-9A-Fa-f]{4,})>/g);
+      if (hexs && hexs.length > 0) {
+        const decodedHex = hexs
+          .map((h) => {
+            const inner = h.slice(1, -1);
+            return Buffer.from(inner.length % 2 === 0 ? inner : `${inner}0`, "hex").toString("latin1");
+          })
+          .join(" ");
+        chunks.push(decodedHex);
+      }
     } catch {
       // Not a zlib stream
     }

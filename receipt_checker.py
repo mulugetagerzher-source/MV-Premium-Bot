@@ -388,6 +388,52 @@ async def _fetch_and_parse_cbe(url: str, timeout_ms: int) -> dict:
     }
 
 
+async def _fetch_and_parse_cbe_pdf(url: str) -> dict:
+    """apps.cbe.com.et:100 PDF ደረሰኝ አውርዶ በ pdfplumber ያነባል።"""
+    import pdfplumber
+    from io import BytesIO
+
+    def _sync_fetch():
+        resp = requests.get(url, timeout=15, verify=False)
+        resp.raise_for_status()
+        if not resp.content.startswith(b"%PDF"):
+            raise ReceiptParseError("CBE response is not a PDF receipt.")
+        with pdfplumber.open(BytesIO(resp.content)) as pdf:
+            full = "\n".join((p.extract_text() or "") for p in pdf.pages)
+        lines = [_normalize_whitespace(line) for line in full.splitlines() if _normalize_whitespace(line)]
+        return lines, full
+
+    try:
+        lines, full = await asyncio.to_thread(_sync_fetch)
+    except ReceiptParseError:
+        raise
+    except Exception as exc:
+        raise ReceiptFetchError(f"CBE PDF ማንበብ አልተቻለም: {exc}") from exc
+
+    amount_text, _ = _value_after(lines, "Transferred Amount")
+    reference, _ = _value_after(lines, "Reference No")
+    if not reference:
+        reference, _ = _value_after(lines, "VAT Receipt No")
+    payer_name, payer_idx = _value_after(lines, "Payer")
+    receiver_name, receiver_idx = _value_after(lines, "Receiver")
+
+    if not reference or amount_text is None:
+        raise ReceiptParseError("CBE PDF ደረሰኝ ላይ የሚያስፈልጉ መስኮች አልተገኙም።")
+
+    payer_account = _account_after(lines, payer_idx)
+    receiver_account = _account_after(lines, receiver_idx)
+
+    return {
+        "reference": (reference or "").strip(),
+        "amount": _to_amount(amount_text) or 0.0,
+        "payer_name": (payer_name or "").strip(),
+        "payer_account": (payer_account or "").strip(),
+        "receiver_name": (receiver_name or "").strip(),
+        "receiver_account": (receiver_account or "").strip(),
+        "_raw_text": full,
+    }
+
+
 async def verify_cbe_payment(user_input: str, expected_amount: float):
     """CBE ደረሰኝ ያረጋግጣል — Playwright headless browser ተጠቅሞ ተጠቃሚው ከላከው
     ጽሁፍ/QR/screenshot ውስጥ የተገኘውን **እውነተኛ** CBE ደረሰኝ ሊንክ ራንደር አድርጎ ያነባል
@@ -406,21 +452,26 @@ async def verify_cbe_payment(user_input: str, expected_amount: float):
         return False, "❌ CBE account config ስህተት (< 8 digits)", None, None, None, None
     our_last4 = acct_digits[-4:]
 
-    # ── እውነተኛ CBE ደረሰኝ ሊንክ ፈልግ (ራሳችን አንገነባም) ──
+    # ── እውነተኛ CBE ደረሰኝ ሊንክ ፈልግ ──
     url = _find_cbe_url_in_text(user_input)
+    tid_guess = _find_tid_in_text(user_input)
+
+    if not url and tid_guess:
+        url = f"https://apps.cbe.com.et:100/?id={tid_guess}{acct_digits[-8:]}"
+
     if not url:
-        tid_guess = _find_tid_in_text(user_input)
-        hint = f"💳 TID {tid_guess} አግኝቻለሁ፣ " if tid_guess else ""
         return False, (
-            f"❌ ሙሉ ደረሰኝ ያስፈልጋል\n\n{hint}ግን CBE ባዶ TID ብቻ ተሰጥቶ ደረሰኝ የሚከፈትበት "
-            "መንገድ ስለሌለው በዚህ ብቻ ማረጋገጥ አልችልም።\n\n"
+            f"❌ ሙሉ ደረሰኝ ያስፈልጋል\n\nግን CBE ደረሰኝ ሊንክ ወይም FT ቁጥር አልተገኘም።\n\n"
             "እባክዎ ከሚከተሉት አንዱን ይላኩ፦\n"
-            "• ሙሉ የCBE ማረጋገጫ SMS ጽሁፍ (ሊንኩን ጨምሮ፣ ኮፒ-ፔስት)፣ ወይም\n"
+            "• ሙሉ የCBE ማረጋገጫ SMS ጽሁፍ (FT ቁጥር ወይም ሊንክ ያለበት)፣ ወይም\n"
             "• የደረሰኙን screenshot (QR ኮድ ግልጽ ሆኖ የሚታይበት)"
         ), None, None, None, None
 
     try:
-        data = await _fetch_and_parse_cbe(url, timeout_ms=CBE_RENDER_TIMEOUT_MS)
+        if "apps.cbe.com.et" in url.lower():
+            data = await _fetch_and_parse_cbe_pdf(url)
+        else:
+            data = await _fetch_and_parse_cbe(url, timeout_ms=CBE_RENDER_TIMEOUT_MS)
     except ReceiptParseError:
         return False, (
             f"❌ Transaction Not Found — ደረሰኙ ላይ የሚያስፈልጉ መረጃዎች አልተገኙም። "

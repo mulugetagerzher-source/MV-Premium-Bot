@@ -3,6 +3,7 @@ import Jimp from "jimp";
 import * as cheerio from "cheerio";
 import https from "https";
 import dns from "dns";
+import zlib from "zlib";
 import { BOT_CONFIG } from "@/lib/config";
 
 try {
@@ -668,6 +669,178 @@ export async function verifyBoaReceipt(trxOrUrl: string): Promise<VerificationRe
 }
 
 /**
+ * Binary HTTP/HTTPS fetcher (for CBE PDF receipts).
+ */
+async function fetchBinaryBuffer(targetUrl: string, timeoutMs = 12000): Promise<Buffer | null> {
+  try {
+    const res = await fetch(targetUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "application/pdf,*/*",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.ok) {
+      return Buffer.from(await res.arrayBuffer());
+    }
+  } catch (err: any) {
+    console.warn(`[Binary Fetch] fetch error (${targetUrl}):`, err?.message);
+  }
+
+  try {
+    const parsedUrl = new URL(targetUrl);
+    if (parsedUrl.protocol !== "https:") return null;
+    const port = parsedUrl.port ? Number(parsedUrl.port) : 443;
+
+    return await new Promise<Buffer | null>((resolve) => {
+      const req = https.get(
+        {
+          hostname: parsedUrl.hostname,
+          port,
+          path: parsedUrl.pathname + parsedUrl.search,
+          servername: parsedUrl.hostname,
+          rejectUnauthorized: false,
+          headers: {
+            Host: parsedUrl.host,
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            Accept: "application/pdf,*/*",
+          },
+          timeout: timeoutMs,
+        },
+        (res) => {
+          if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+            res.resume();
+            resolve(null);
+            return;
+          }
+          const chunks: Buffer[] = [];
+          res.on("data", (c: Buffer) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+          res.on("end", () => resolve(Buffer.concat(chunks)));
+        }
+      );
+      req.on("timeout", () => {
+        req.destroy();
+        resolve(null);
+      });
+      req.on("error", () => resolve(null));
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extracts structured transaction fields from a CBE official PDF receipt (`apps.cbe.com.et:100`).
+ */
+function parseCbePdfBuffer(pdfBuf: Buffer): {
+  payerName?: string;
+  payerAccount?: string;
+  receiverName?: string;
+  receiverAccount?: string;
+  reference?: string;
+  amount: number;
+  transactionTime?: string;
+} | null {
+  if (!pdfBuf || pdfBuf.subarray(0, 4).toString("latin1") !== "%PDF") {
+    return null;
+  }
+
+  const lines: string[] = [];
+  const raw = pdfBuf.toString("latin1");
+  let idx = 0;
+  let streamsChecked = 0;
+
+  while (streamsChecked < 25) {
+    const sPos = raw.indexOf("stream", idx);
+    if (sPos === -1) break;
+    const ePos = raw.indexOf("endstream", sPos + 6);
+    if (ePos === -1) break;
+    let start = sPos + 6;
+    if (raw[start] === "\r" && raw[start + 1] === "\n") start += 2;
+    else if (raw[start] === "\n" || raw[start] === "\r") start += 1;
+
+    const slice = pdfBuf.subarray(start, ePos);
+    let dec = "";
+    try {
+      dec = zlib.inflateSync(slice).toString("latin1");
+    } catch {
+      dec = slice.toString("latin1");
+    }
+
+    // Parse `[...] TJ` and `<hex> Tj` text blocks used by CBE PDFs
+    const tjRe = /\[([^\]]+)\]\s*TJ|<([0-9A-Fa-f]{2,})>\s*Tj/g;
+    let m: RegExpExecArray | null;
+    while ((m = tjRe.exec(dec)) !== null) {
+      const grp = m[1] || `<${m[2]}>`;
+      const hexRe = /<([0-9A-Fa-f]{2,})>/g;
+      let hm: RegExpExecArray | null;
+      let combined = "";
+      while ((hm = hexRe.exec(grp)) !== null) {
+        const hex = hm[1].length % 2 === 0 ? hm[1] : `${hm[1]}0`;
+        combined += Buffer.from(hex, "hex").toString("latin1");
+      }
+      const cleaned = cleanText(combined);
+      if (cleaned) lines.push(cleaned);
+    }
+
+    // Fallback: literal `(...) Tj` strings if present
+    if (lines.length === 0) {
+      const litRe = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+      let lm: RegExpExecArray | null;
+      while ((lm = litRe.exec(dec)) !== null) {
+        const cleaned = cleanText(lm[1].replace(/\\([()\\])/g, "$1"));
+        if (cleaned) lines.push(cleaned);
+      }
+    }
+
+    idx = ePos + 9;
+    streamsChecked++;
+  }
+
+  if (lines.length === 0) return null;
+
+  const valueAfter = (labelSub: string, startIndex = 0): { value?: string; index: number } => {
+    const target = labelSub.toLowerCase();
+    for (let i = startIndex; i < lines.length; i++) {
+      if (lines[i].toLowerCase().includes(target)) {
+        if (lines[i].includes(":")) {
+          const after = lines[i].split(":").slice(1).join(":").trim();
+          if (after) return { value: after, index: i };
+        }
+        return { value: lines[i + 1], index: i };
+      }
+    }
+    return { value: undefined, index: -1 };
+  };
+
+  const payer = valueAfter("payer");
+  const payerAcct = payer.index >= 0 ? valueAfter("account", payer.index + 1) : { value: undefined };
+  const receiver = valueAfter("receiver");
+  const receiverAcct =
+    receiver.index >= 0 ? valueAfter("account", receiver.index + 1) : { value: undefined };
+  const ref = valueAfter("reference no");
+  const vatRef = ref.value ? ref : valueAfter("vat receipt no");
+  const amt = valueAfter("transferred amount");
+  const dt = valueAfter("payment date");
+
+  const amount = parseFloat(String(amt.value || "").replace(/[^0-9.]/g, "")) || 0;
+  if (amount <= 0) return null;
+
+  return {
+    payerName: payer.value,
+    payerAccount: payerAcct.value,
+    receiverName: receiver.value,
+    receiverAccount: receiverAcct.value,
+    reference: vatRef.value?.toUpperCase(),
+    amount,
+    transactionTime: dt.value,
+  };
+}
+
+/**
  * 3. Commercial Bank of Ethiopia (CBE / CBE Birr) Receipt Verification
  */
 export async function verifyCbeReceipt(codeOrUrl: string): Promise<VerificationResult> {
@@ -675,14 +848,50 @@ export async function verifyCbeReceipt(codeOrUrl: string): Promise<VerificationR
   const cbeUrlMatch = input.match(/(https?:\/\/[^\s<>()]*cbe\.com\.et[^\s<>()]*)/i);
   const receiptUrl = cbeUrlMatch ? cbeUrlMatch[1].replace(/[.,;:!?)\]}'"]+$/, "") : undefined;
 
-  const ftMatch = input.match(/\b(FT[A-Za-z0-9]{6,30})\b/i);
+  const ftMatch = input.match(/\b(FT[A-Za-z0-9]{10})/i) || input.match(/(FT[A-Za-z0-9]{10})/i);
   const idMatch = input.match(/[?&]id=([A-Za-z0-9_-]{6,40})/i);
   const slugMatch = input.match(/cbe\.com\.et\/(?:receipt\/)?([A-Za-z0-9_-]{6,40})/i);
 
   const token = (idMatch?.[1] || slugMatch?.[1] || "").trim();
-  const txnReference = (ftMatch?.[1] || token || input.replace(/[^A-Za-z0-9_-]/g, "")).toUpperCase();
+  const ftCode = ftMatch?.[1]?.toUpperCase() || "";
+  const txnReference = (ftCode || token || input.replace(/[^A-Za-z0-9_-]/g, "")).toUpperCase();
 
-  // 1) Try Verify.et gateway if API key is configured
+  // 1) Official CBE PDF Endpoint (`https://apps.cbe.com.et:100/?id=<FT><LAST8>`)
+  const ourLast8 = BOT_CONFIG.cbeAccount.replace(/\D/g, "").slice(-8);
+  const candidatePdfIds: string[] = [];
+  if (idMatch?.[1] && idMatch[1].length > 12) {
+    candidatePdfIds.push(idMatch[1]);
+  }
+  if (ftCode && ourLast8.length === 8) {
+    const built = `${ftCode}${ourLast8}`;
+    if (!candidatePdfIds.includes(built)) candidatePdfIds.push(built);
+  }
+
+  for (const pdfId of candidatePdfIds) {
+    const pdfUrl = `https://apps.cbe.com.et:100/?id=${encodeURIComponent(pdfId)}`;
+    const pdfBuf = await fetchBinaryBuffer(pdfUrl, 14000);
+    if (pdfBuf) {
+      const parsed = parseCbePdfBuffer(pdfBuf);
+      if (parsed && parsed.amount > 0) {
+        return {
+          verified: true,
+          bank: "cbe",
+          txnReference: parsed.reference || ftCode || txnReference,
+          amount: parsed.amount,
+          currency: "ETB",
+          senderName: parsed.payerName,
+          senderAccount: parsed.payerAccount,
+          recipientName: parsed.receiverName,
+          recipientAccount: parsed.receiverAccount,
+          transactionTime: parsed.transactionTime,
+          rawUrl: pdfUrl,
+          status: "SUCCESS",
+        };
+      }
+    }
+  }
+
+  // 2) Try Verify.et gateway if API key is configured
   const apiKey = process.env.VERIFY_ET_API_KEY;
   if (apiKey && txnReference) {
     try {
@@ -720,8 +929,8 @@ export async function verifyCbeReceipt(codeOrUrl: string): Promise<VerificationR
     }
   }
 
-  // 2) Try CBE Mobile Banking public transaction-detail JSON API when mbreciept token is present
-  if (token) {
+  // 3) Try CBE Mobile Banking public JSON API when mbreciept token is present
+  if (token && !ftCode) {
     try {
       const apiRes = await fetch(
         `https://mb.cbe.com.et/api/v1/transactions/public/transaction-detail/${encodeURIComponent(token)}`,
@@ -765,7 +974,7 @@ export async function verifyCbeReceipt(codeOrUrl: string): Promise<VerificationR
     }
   }
 
-  // 3) Fallback: Check if it's an interbank FT transfer into BOA
+  // 4) Fallback: Check if it's an interbank FT transfer into BOA
   if (/^FT/i.test(txnReference)) {
     const boaTry = await verifyBoaReceipt(txnReference);
     if (boaTry.verified) {
@@ -782,7 +991,7 @@ export async function verifyCbeReceipt(codeOrUrl: string): Promise<VerificationR
     rawUrl: receiptUrl,
     status: "FAILED",
     error:
-      "የ CBE ደረሰኙን ቀጥታ ማረጋገጥ አልተቻለም። እባክዎ ሙሉውን የ CBE ማረጋገጫ SMS (ETB መጠን እና Ref No./ሊንክ ያለበትን) ኮፒ አድርገው ይላኩ ወይም Admin ያናግሩ።",
+      "የ CBE ደረሰኙን ቀጥታ ማረጋገጥ አልተቻለም። እባክዎ FT ቁጥሩን (ለምሳሌ FT26335NBLKT) ወይም ሙሉውን የ CBE ማረጋገጫ SMS ይላኩ።",
   };
 }
 
@@ -1070,11 +1279,11 @@ export async function verifyPayment(input: Buffer | string): Promise<Verificatio
     return await verifyTelebirrReceipt(telebirrRef, rawTarget);
   }
 
-  // F. Standalone FT... code (try BOA first, then CBE fallback)
+  // F. Standalone FT... code (try CBE apps.cbe.com.et:100 first, then BOA fallback)
   if (/^FT[0-9A-Za-z]{6,26}$/i.test(rawTarget)) {
-    const boaRes = await verifyBoaReceipt(rawTarget);
-    if (boaRes.verified) return boaRes;
-    return await verifyCbeReceipt(rawTarget);
+    const cbeRes = await verifyCbeReceipt(rawTarget);
+    if (cbeRes.verified) return cbeRes;
+    return await verifyBoaReceipt(rawTarget);
   }
 
   return {
