@@ -140,7 +140,13 @@ async function callTelegramApi(
 export async function sendMessage(
   chatId: number | string,
   text: string,
-  options?: { reply_markup?: object; parse_mode?: string; botToken?: string; protect_content?: boolean }
+  options?: {
+    reply_markup?: object;
+    parse_mode?: string;
+    botToken?: string;
+    protect_content?: boolean;
+    disable_web_page_preview?: boolean;
+  }
 ) {
   return callTelegramApi(
     "sendMessage",
@@ -150,6 +156,7 @@ export async function sendMessage(
       parse_mode: options?.parse_mode ?? "HTML",
       reply_markup: options?.reply_markup,
       protect_content: options?.protect_content,
+      disable_web_page_preview: options?.disable_web_page_preview,
     },
     options?.botToken
   );
@@ -538,6 +545,35 @@ export async function declineChatJoinRequest(
   return callTelegramApi(
     "declineChatJoinRequest",
     { chat_id: chatId, user_id: userId },
+    botToken
+  );
+}
+
+export async function createChatInviteLink(
+  chatId: number | string,
+  options?: { member_limit?: number; expire_date?: number; creates_join_request?: boolean; name?: string },
+  botToken?: string
+) {
+  return callTelegramApi(
+    "createChatInviteLink",
+    {
+      chat_id: chatId,
+      member_limit: options?.member_limit,
+      expire_date: options?.expire_date,
+      creates_join_request: options?.creates_join_request,
+      name: options?.name,
+    },
+    botToken
+  );
+}
+
+export async function exportChatInviteLink(
+  chatId: number | string,
+  botToken?: string
+) {
+  return callTelegramApi(
+    "exportChatInviteLink",
+    { chat_id: chatId },
     botToken
   );
 }

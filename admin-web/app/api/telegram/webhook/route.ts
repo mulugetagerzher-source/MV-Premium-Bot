@@ -11,6 +11,9 @@ import {
   deleteMessage,
   answerCallbackQuery,
   getFile,
+  getChat,
+  createChatInviteLink,
+  exportChatInviteLink,
   banChatMember,
   unbanChatMember,
   approveChatJoinRequest,
@@ -89,6 +92,86 @@ function getPackageForAmount(amount: number) {
 
 const processedUpdates = new Set<number>();
 
+function escapeHtml(text: string): string {
+  return (text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+async function isVipActiveUser(supabase: ReturnType<typeof createSupabaseAdmin>, userId: number): Promise<boolean> {
+  if (isAdminUser(userId)) return true;
+
+  const { data: dbUser } = await supabase
+    .from("users")
+    .select("is_vip, expiry_date")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (dbUser?.is_vip === 1 && (!dbUser.expiry_date || new Date(dbUser.expiry_date).getTime() > Date.now())) {
+    return true;
+  }
+
+  // Fallback: check approved payments if users row wasn't updated
+  const { data: paid } = await supabase
+    .from("payments")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("status", "approved")
+    .limit(1)
+    .maybeSingle();
+
+  return Boolean(paid);
+}
+
+async function generateDirectChannelLinks(userId: number, token: string): Promise<Array<{ title: string; url: string }>> {
+  const results: Array<{ title: string; url: string }> = [];
+  const batchSize = 10;
+
+  for (let i = 0; i < BOT_CONFIG.channels.length; i += batchSize) {
+    const batch = BOT_CONFIG.channels.slice(i, i + batchSize);
+    const batchRes = await Promise.all(
+      batch.map(async (chId, offset) => {
+        try {
+          await unbanChatMember(chId, userId, token).catch(() => {});
+          const [chatInfo, inviteRes] = await Promise.all([
+            getChat(chId, token).catch(() => null),
+            createChatInviteLink(chId, { member_limit: 1 }, token).catch(() => null),
+          ]);
+
+          const title = chatInfo?.ok && chatInfo?.result?.title
+            ? String(chatInfo.result.title)
+            : `VIP Channel ${i + offset + 1}`;
+
+          let link = inviteRes?.ok ? inviteRes?.result?.invite_link : "";
+          if (!link && chatInfo?.ok && chatInfo?.result?.invite_link) {
+            link = chatInfo.result.invite_link;
+          }
+          if (!link) {
+            const exported = await exportChatInviteLink(chId, token).catch(() => null);
+            if (exported?.ok && exported?.result) {
+              link = String(exported.result);
+            }
+          }
+
+          if (link) {
+            return { title, url: link };
+          }
+        } catch {
+          // Skip channels where bot lacks admin permission
+        }
+        return null;
+      })
+    );
+
+    for (const item of batchRes) {
+      if (item) results.push(item);
+    }
+  }
+
+  return results;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const update = await req.json();
@@ -143,8 +226,31 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true });
       }
 
-      // Action: buy_vip -> Show Deposit / Info
+      // Action: buy_vip -> Check if already active VIP first, otherwise show Deposit / Info
       if (data === "buy_vip") {
+        const alreadyVip = await isVipActiveUser(supabase, userId);
+        if (alreadyVip) {
+          await editMessageText(
+            chatId,
+            messageId,
+            `${e("star")} <b>የVIP አባልነትዎ ንቁ (Active) ነው!</b>\n\n` +
+            `ቻናሎቹን ለመቀላቀል ከታች ካሉት አማራጮች አንዱን ይጠቀሙ (Folder ሊንኩ ካልከፈተ <b>"📋 በቀጥታ ሊንኮች ግባ"</b> የሚለውን ይጫኑ)፦`,
+            {
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
+                  [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
+                  [{ text: "💳 አዲስ ጥቅል / Deposit", callback_data: "make_deposit", icon_custom_emoji_id: e_id("wallet") }],
+                  [{ text: "Cancel Order", callback_data: "cancel_order", icon_custom_emoji_id: e_id("cancel") }],
+                ],
+              },
+              botToken: token,
+            }
+          );
+          return NextResponse.json({ ok: true });
+        }
+
         await editMessageText(
           chatId,
           messageId,
@@ -161,6 +267,75 @@ export async function POST(req: NextRequest) {
             botToken: token,
           }
         );
+        return NextResponse.json({ ok: true });
+      }
+
+      // Action: get_channel_links -> Generate direct channel invite links for active VIP users
+      if (data === "get_channel_links") {
+        const isVip = await isVipActiveUser(supabase, userId);
+        if (!isVip) {
+          await sendMessage(
+            chatId,
+            `⚠️ <b>ይቅርታ!</b> የVIP ቻናሎችን ሊንክ ለማግኘት መጀመሪያ ክፍያ መፈጸም አለብዎት።`,
+            {
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [[{ text: "💳 Deposit", callback_data: "make_deposit" }]],
+              },
+              botToken: token,
+            }
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        const waitMsg = await sendMessage(
+          chatId,
+          `${e("processing")} የ VIP ቻናል ሊንኮችን በማዘጋጀት ላይ ነኝ...`,
+          { parse_mode: "HTML", botToken: token }
+        );
+
+        const links = await generateDirectChannelLinks(userId, token);
+
+        if (waitMsg?.ok && waitMsg?.result?.message_id) {
+          deleteMessage(chatId, waitMsg.result.message_id, token).catch(() => {});
+        }
+
+        if (links.length === 0) {
+          await sendMessage(
+            chatId,
+            `⚠️ <b>ቀጥታ የቻናል ሊንኮችን ማውጣት አልተቻለም።</b>\n\n` +
+            `• ቦቱ በቻናሎቹ ውስጥ <b>Admin</b> ሆኖ <i>"Invite Users via Link"</i> ፈቃድ መሰጠቱን ያረጋግጡ።\n` +
+            `• ወይም ትክክለኛውን የ Addlist ሊንክ ከ Admin (${BOT_CONFIG.supportContact}) ይጠይቁ።`,
+            {
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "🚪 VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink }],
+                ],
+              },
+              botToken: token,
+            }
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        const chunkSize = 20;
+        for (let i = 0; i < links.length; i += chunkSize) {
+          const chunk = links.slice(i, i + chunkSize);
+          const lines = chunk.map(
+            (item, idx) => `${i + idx + 1}. <a href="${item.url}">${escapeHtml(item.title)}</a>`
+          );
+          const header =
+            i === 0
+              ? `${e("green_check")} <b>የ VIP ቻናሎች ቀጥታ መግቢያ (${links.length} ቻናሎች):</b>\n\n`
+              : `<b>ቀጣይ ቻናሎች (${i + 1}–${i + chunk.length}):</b>\n\n`;
+          await sendMessage(chatId, header + lines.join("\n"), {
+            parse_mode: "HTML",
+            protect_content: true,
+            disable_web_page_preview: true,
+            botToken: token,
+          });
+        }
         return NextResponse.json({ ok: true });
       }
 
@@ -390,13 +565,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ ok: true });
         }
 
-        const { data: dbUser } = await supabase
-          .from("users")
-          .select("is_vip, expiry_date")
-          .eq("user_id", userId)
-          .single();
-
-        const isVip = dbUser?.is_vip === 1 && (!dbUser.expiry_date || new Date(dbUser.expiry_date).getTime() > Date.now());
+        const isVip = await isVipActiveUser(supabase, userId);
 
         if (isVip) {
           await approveChatJoinRequest(channelId, userId, token);
@@ -476,15 +645,7 @@ export async function POST(req: NextRequest) {
 
       // User tapped the bottom persistent menu button: "VIP ቻናሉን ለመቀላቀል"
       if (text.includes("VIP ቻናሉን ለመቀላቀል")) {
-        const { data: dbUser } = await supabase
-          .from("users")
-          .select("is_vip, expiry_date")
-          .eq("user_id", userId)
-          .single();
-
-        const isVipActive =
-          dbUser?.is_vip === 1 &&
-          (!dbUser.expiry_date || new Date(dbUser.expiry_date).getTime() > Date.now());
+        const isVipActive = await isVipActiveUser(supabase, userId);
 
         if (isVipActive) {
           await sendMessage(chatId, "🔐 <b>VIP መዳረሻ:</b>", {
@@ -501,6 +662,7 @@ export async function POST(req: NextRequest) {
               reply_markup: {
                 inline_keyboard: [
                   [{ text: "VIP ቻናሉን ለመቀላቀል", url: BOT_CONFIG.vipLink, icon_custom_emoji_id: e_id("vip_door") }],
+                  [{ text: "📋 በቀጥታ ሊንኮች ግባ (Channels)", callback_data: "get_channel_links" }],
                 ],
               },
               botToken: token,
@@ -857,7 +1019,7 @@ export async function POST(req: NextRequest) {
             botToken: token,
           });
 
-          // 2. Send success message with the INLINE button below it
+          // 2. Send success message with the INLINE button below it (+ direct channel links fallback)
           await sendMessage(chatId, successMsg, {
             parse_mode: "HTML",
             protect_content: true,
@@ -868,6 +1030,12 @@ export async function POST(req: NextRequest) {
                     text: "🚪 VIP ቻናሉን ለመቀላቀል",
                     url: BOT_CONFIG.vipLink,
                     icon_custom_emoji_id: e_id("vip_door"),
+                  },
+                ],
+                [
+                  {
+                    text: "📋 በቀጥታ ሊንኮች ግባ (Channels)",
+                    callback_data: "get_channel_links",
                   },
                 ],
               ],
