@@ -13,6 +13,7 @@ import {
   EyeOff,
   Film,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Megaphone,
   MessageSquare,
@@ -54,7 +55,7 @@ interface Payment {
   created_at: string;
 }
 
-type AdminTab = 'payments' | 'analytics' | 'users' | ComposerMode;
+type AdminTab = 'dashboard' | 'payments' | 'analytics' | 'users' | ComposerMode;
 
 function getDaysForAmount(amount: number): number {
   if (amount >= 3000) return 365;
@@ -105,7 +106,7 @@ function AdminDashboardWorkspace() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [channelCount, setChannelCount] = useState<number>(49);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<AdminTab>('payments');
+  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all');
   const [userFilter, setUserFilter] = useState<UserFilter>('all');
@@ -476,6 +477,13 @@ function AdminDashboardWorkspace() {
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }> = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      shortLabel: 'Dashboard',
+      group: 'manage',
+      icon: LayoutDashboard,
+    },
     {
       id: 'payments',
       label: 'Transactions',
@@ -861,102 +869,6 @@ function AdminDashboardWorkspace() {
             </div>
           )}
 
-          {/* Modern KPI Stat Tiles */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            {/* 1. Total Revenue */}
-            <div
-              className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-emerald-500/30 transition-all animate-wonde-enter"
-              style={{ animationDelay: '60ms' }}
-            >
-              <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none" />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
-                  Revenue
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center">
-                  <Wallet className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="text-xl sm:text-2xl font-black mt-2 text-emerald-400 tabular-nums">
-                {stats.totalRevenue.toLocaleString()}{' '}
-                <span className="text-[11px] font-semibold text-slate-400">ETB</span>
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                {payments.length} total transactions
-              </div>
-            </div>
-
-            {/* 2. Active VIPs */}
-            <div
-              className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-amber-500/35 transition-all animate-wonde-enter"
-              style={{ animationDelay: '120ms' }}
-            >
-              <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-amber-500/15 blur-2xl pointer-events-none" />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
-                  Active VIPs
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center">
-                  <Crown className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="text-xl sm:text-2xl font-black mt-2 text-amber-300 tabular-nums">
-                {stats.activeVips}{' '}
-                <span className="text-[11px] font-semibold text-slate-400">
-                  ({stats.vipRate}%)
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Access to {channelCount} channels
-              </div>
-            </div>
-
-            {/* 3. Expiring 24h */}
-            <div
-              className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-rose-500/30 transition-all animate-wonde-enter"
-              style={{ animationDelay: '180ms' }}
-            >
-              <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-rose-500/10 blur-2xl pointer-events-none" />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
-                  Expiring 24h
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center">
-                  <Clock className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="text-xl sm:text-2xl font-black mt-2 text-rose-400 tabular-nums">
-                {stats.expiringSoon}{' '}
-                <span className="text-[11px] font-semibold text-slate-400">Users</span>
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Auto-renewal reminder window
-              </div>
-            </div>
-
-            {/* 4. Total Users */}
-            <div
-              className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-sky-500/30 transition-all animate-wonde-enter"
-              style={{ animationDelay: '240ms' }}
-            >
-              <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-500/10 blur-2xl pointer-events-none" />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
-                  Registered
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/25 text-sky-400 flex items-center justify-center">
-                  <Users className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="text-xl sm:text-2xl font-black mt-2 text-sky-400 tabular-nums">
-                {stats.totalUsers}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                All Telegram bot users
-              </div>
-            </div>
-          </div>
-
           {/* Tablet Horizontal Nav (md to lg) + Mobile Quick Grid (< md) */}
           <div className="lg:hidden space-y-3">
             <div className="hidden md:flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl wonde-glass">
@@ -981,7 +893,7 @@ function AdminDashboardWorkspace() {
               })}
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 md:hidden p-1.5 rounded-2xl wonde-glass">
+            <div className="grid grid-cols-4 gap-1.5 md:hidden p-1.5 rounded-2xl wonde-glass">
               {navItems.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -990,7 +902,7 @@ function AdminDashboardWorkspace() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[11px] font-semibold transition ${
+                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[10px] font-semibold transition ${
                       isActive
                         ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow'
                         : 'text-slate-400 hover:text-white'
@@ -1022,6 +934,104 @@ function AdminDashboardWorkspace() {
               </button>
             </div>
           </div>
+
+          {/* Modern KPI Stat Tiles — visible ONLY on the Dashboard tab */}
+          {activeTab === 'dashboard' && (
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+              {/* 1. Total Revenue */}
+              <div
+                className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-emerald-500/30 transition-all animate-wonde-enter"
+                style={{ animationDelay: '60ms' }}
+              >
+                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                    Revenue
+                  </span>
+                  <span className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center">
+                    <Wallet className="w-4 h-4" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-black mt-2 text-emerald-400 tabular-nums">
+                  {stats.totalRevenue.toLocaleString()}{' '}
+                  <span className="text-[11px] font-semibold text-slate-400">ETB</span>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  {payments.length} total transactions
+                </div>
+              </div>
+
+              {/* 2. Active VIPs */}
+              <div
+                className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-amber-500/35 transition-all animate-wonde-enter"
+                style={{ animationDelay: '120ms' }}
+              >
+                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-amber-500/15 blur-2xl pointer-events-none" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                    Active VIPs
+                  </span>
+                  <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center">
+                    <Crown className="w-4 h-4" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-black mt-2 text-amber-300 tabular-nums">
+                  {stats.activeVips}{' '}
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    ({stats.vipRate}%)
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  Access to {channelCount} channels
+                </div>
+              </div>
+
+              {/* 3. Expiring 24h */}
+              <div
+                className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-rose-500/30 transition-all animate-wonde-enter"
+                style={{ animationDelay: '180ms' }}
+              >
+                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-rose-500/10 blur-2xl pointer-events-none" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                    Expiring 24h
+                  </span>
+                  <span className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center">
+                    <Clock className="w-4 h-4" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-black mt-2 text-rose-400 tabular-nums">
+                  {stats.expiringSoon}{' '}
+                  <span className="text-[11px] font-semibold text-slate-400">Users</span>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  Auto-renewal reminder window
+                </div>
+              </div>
+
+              {/* 4. Total Users */}
+              <div
+                className="relative overflow-hidden p-4 sm:p-5 rounded-3xl wonde-glass hover:border-sky-500/30 transition-all animate-wonde-enter"
+                style={{ animationDelay: '240ms' }}
+              >
+                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-500/10 blur-2xl pointer-events-none" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                    Registered
+                  </span>
+                  <span className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/25 text-sky-400 flex items-center justify-center">
+                    <Users className="w-4 h-4" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-black mt-2 text-sky-400 tabular-nums">
+                  {stats.totalUsers}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  All Telegram bot users
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Search & Quick Filter Bar (for Payments / Users tabs) */}
           {(activeTab === 'payments' || activeTab === 'users') && (
@@ -1093,7 +1103,53 @@ function AdminDashboardWorkspace() {
 
           {/* Active Section Content */}
           <div key={activeTab} className="animate-wonde-enter">
-            {activeTab === 'analytics' ? (
+            {activeTab === 'dashboard' ? (
+              <div className="rounded-3xl wonde-glass p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-white">
+                      Quick Workspace Shortcuts
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      ከታች ያሉትን ክፍሎች በመምረጥ ክፍያዎችን፣ ተጠቃሚዎችን ወይም መልእክቶችን ያስተዳድሩ።
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    {payments.filter((p) => p.status === 'pending').length} Pending Reviews
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {navItems
+                    .filter((item) => item.id !== 'dashboard')
+                    .map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveTab(item.id)}
+                          className="flex items-center gap-2.5 p-3 rounded-2xl bg-white/[0.03] hover:bg-amber-500/10 border border-white/[0.08] hover:border-amber-500/30 text-left transition"
+                        >
+                          <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-100 truncate">
+                              {item.label}
+                            </div>
+                            {typeof item.badge === 'number' && (
+                              <div className="text-[10px] text-slate-400">
+                                {item.badge} items
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : activeTab === 'analytics' ? (
               <RevenueAnalytics payments={payments} users={users} />
             ) : activeTab === 'post_bot' ||
             activeTab === 'post_channels' ||
@@ -1758,7 +1814,7 @@ function AdminDashboardWorkspace() {
         aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-2.5 inset-x-2.5 z-40 rounded-2xl bg-slate-900/90 backdrop-blur-xl border border-white/10 shadow-2xl px-1 py-1.5"
       >
-        <div className="grid grid-cols-7 gap-0.5">
+        <div className="grid grid-cols-8 gap-0.5">
           {navItems.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
